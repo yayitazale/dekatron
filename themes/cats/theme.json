@@ -2,8 +2,11 @@
   "name": "Cats",
   "author": "Dekatron",
   "license": "CC-BY-SA-4.0",
-  "description": "Six cats of six coats: they peek up and blink, chase a ball of yarn, leave paw prints and jump with joy",
+  "description": "A cat in a few quiet strokes, cream on the night: eyes that open in the dark, a walk across the tubes, ears that rise, and a leap",
   "fps": 15,
   "builder": "draw.py",
-  "face": {"name": "Cats", "description": "Fredoka in cocoa on a cream card with cat ears"}
+  "face": {
+    "name": "Cats",
+    "description": "Fredoka in cocoa on a cream card with cat ears"
+  }
 }
