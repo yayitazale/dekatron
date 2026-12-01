@@ -2,7 +2,8 @@
 esp32:
   variant: esp32
   flash_size: 4MB
-  partitions: partitions.csv
+  # Relative to this file, so that it is found also when the firmware comes from GitHub (dekatron.yaml).
+  partitions: ../partitions.csv
   framework:
     type: esp-idf
 
