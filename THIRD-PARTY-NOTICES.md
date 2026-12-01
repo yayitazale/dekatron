@@ -51,3 +51,7 @@ The installer in the browser of the website (`docs/guide/browser.md`) bundles ve
 ## Pixelify Sans
 
 `themes/retrogamer/PixelifySans-Bold.woff` is Pixelify Sans Bold by The Pixelify Sans Project Authors, from [Fontsource](https://fontsource.org/fonts/pixelify-sans), under the SIL Open Font License 1.1, whose text is in `themes/retrogamer/PixelifySans-OFL.txt`. It is not modified; the digits of the Retrogamer clock face are drawn with it.
+
+## Fredoka
+
+`themes/cats/Fredoka-SemiBold.woff` is Fredoka SemiBold by The Fredoka Project Authors, from [Fontsource](https://fontsource.org/fonts/fredoka), under the SIL Open Font License 1.1, whose text is in `themes/cats/Fredoka-OFL.txt`. It is not modified; the digits of the Cats clock face are drawn with it.
