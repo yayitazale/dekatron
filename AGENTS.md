@@ -51,7 +51,6 @@ Ask these, one at a time:
    - `clock`: just the clock, with Wi-Fi only to get the time. No web page, so its timezone stays Europe/Madrid unless they build their own firmware.
 2. **The theme.** Run `python tools/install.py catalog` and show the themes with their author, description and the link to their preview, which the user can open in a browser. The default one is `space`. A `.theme.bin` of their own also works (`--theme-file`, it needs `pip install pillow` to be checked first).
 3. **The timezone**, as a name such as `Europe/Madrid` or `America/New_York`. Suggest the one of this computer if you can tell it.
-4. **The Wi-Fi name** (2.4 GHz: the clock does not see 5 GHz networks). Only the name: the password comes later, typed by them.
 
 If `catalog` says there is no release yet, tell the user that Dekatron has no published release yet and that this procedure cannot go on; point them to building it with ESPHome (CONTRIBUTING.md) if they are technical, and stop.
 
@@ -69,14 +68,14 @@ It downloads the latest release from the website of the project, checks its SHA-
 
 The user gives the Wi-Fi to the clock themselves, because the password must not pass through you. Two ways:
 
-- **Over USB (easiest).** Ask them to run this in a terminal of their own, in the folder of the repository, and type the password when asked. Give them the exact command, with the Python of `.venv` and the Wi-Fi name filled in:
+- **Over USB (easiest).** Ask them to run this in a terminal of their own, in the folder of the repository:
 
   ```
-  .venv/bin/python tools/install.py wifi --ssid "<name>"        (macOS, Linux)
-  .venv\Scripts\python tools/install.py wifi --ssid "<name>"    (Windows)
+  .venv/bin/python tools/install.py wifi        (macOS, Linux)
+  .venv\Scripts\python tools/install.py wifi    (Windows)
   ```
 
-  In Claude Code they can type it in the chat box starting with `!`, which runs it in their terminal. It ends with `OK` and the address of the clock, or says what went wrong: a wrong password shows as `could not connect to that Wi-Fi`. Ask them to tell you the address it printed.
+  In Claude Code they can type it in the chat box starting with `!`, which runs it in their terminal. The clock lists the networks it sees (2.4 GHz only), with the one of the computer suggested; they choose one by its number and type the password. It ends with `OK` and the address of the clock, or says what went wrong: a wrong password shows as `could not connect to that Wi-Fi`. Ask them to tell you the address it printed.
 - **From the clock.** If USB does not work, the clock, when it has no Wi-Fi, shows a code and opens its own network `elekstube-xxxxxx`. They scan the code with their phone, choose their Wi-Fi and type the password there.
 
 ## 7. The check
