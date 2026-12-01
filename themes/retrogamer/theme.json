@@ -1,0 +1,10 @@
+{
+  "name": "Retrogamer",
+  "author": "Dekatron",
+  "license": "CC-BY-SA-4.0",
+  "description": "A pixel space shooter of its own: a ship shoots asteroids, crosses the stars, dashes with a rainbow trail and sees a giant rock blow up",
+  "fps": 15,
+  "lights": true,
+  "builder": "draw.py",
+  "face": {"name": "Retrogamer", "description": "Pixelify Sans in gold with a red shadow, in big pixels"}
+}
