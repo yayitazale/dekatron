@@ -67,6 +67,8 @@ class Store {
   void load();
 
   bool ready() const { return this->ready_.load(); }
+  // Goes up every time the store is read again, such as after a new theme.
+  uint32_t generation() const { return this->generation_.load(); }
   uint32_t entry_count() const { return this->entry_count_.load(); }
   EntryKind kind(uint8_t entry) const;
   void name(uint8_t entry, char *buffer) const;  // buffer holds at least NAME_BYTES + 1 characters
@@ -111,6 +113,7 @@ class Store {
   uint32_t size_{0};
   std::atomic<bool> ready_{false};
   std::atomic<uint32_t> entry_count_{0};
+  std::atomic<uint32_t> generation_{0};
   std::atomic<Status> status_{Status::IDLE};
   std::atomic<uint8_t> percent_{0};
   std::atomic<uint32_t> last_write_ms_{0};

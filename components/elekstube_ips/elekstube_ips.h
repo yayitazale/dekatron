@@ -61,6 +61,8 @@ class ElekstubeIps : public Component {
   // Starts a countdown of 1 s to an hour. Returns false when that is not valid or something more urgent plays.
   // It turns the screensaver off.
   bool start_countdown(int duration_s);
+  // Stops the countdown, if one is running, and nothing else.
+  void stop_countdown();
   // The screensaver plays the screensaver of the theme over and over, over the time, until it is turned off.
   // It cannot be turned on without a theme. Anything more urgent plays over it and it comes back after.
   bool set_screensaver(bool on);
@@ -166,6 +168,7 @@ class ElekstubeIps : public Component {
   std::atomic<bool> boot_animation_{true};
   std::atomic<bool> screensaver_on_{false};
   bool timezone_applied_{false};
+  uint32_t store_generation_{0};  // the load of the store that the clock last drew
   std::atomic<bool> wifi_connected_{false};
   std::atomic<bool> wifi_configured_{false};
   std::atomic<bool> setup_client_joined_{false};

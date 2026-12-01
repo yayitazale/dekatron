@@ -12,7 +12,7 @@ packages:
   board: !include boards/elekstube-ips-gen2.yaml
   core: !include packages/core.yaml
   telemetry: !include packages/telemetry.yaml
-  mqtt: !include packages/mqtt.yaml
+  ha_api: !include packages/ha-api.yaml
   web: !include packages/web.yaml
 
 wifi:
