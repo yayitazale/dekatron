@@ -1,18 +1,14 @@
 # Copyright (c) 2026 Joseba Egia and Dekatron contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Make a clock face file from a font or from your own pictures.
+"""Draw the ten digits of a face from a font, to look at them or to give them to make_theme.py.
 
 Usage:
-  python tools/make_face.py neon.face.bin --name Neon --author "Your name" --license CC-BY-SA-4.0 \\
-      --font MyFont.ttf --color "#00ff66"
-  python tools/make_face.py marble.face.bin --name Marble --author "Your name" --license CC-BY-SA-4.0 \\
-      --images folder/
+  python tools/make_face.py digits/ --font MyFont.ttf --color "#00ff66"
 
-A face is ten pictures of 135 x 240 pixels, one per digit. With --font they are drawn from a TrueType or
-OpenType font file, in a color with a glow, on a background. With --images the folder has one picture for each
-digit named 0 to 9 with any image extension (0.png ... 9.png), and each is fitted to the tube on black.
-The font must allow what you do with the face: the file carries its license in --license, and the gallery
-of the project takes CC-BY-SA-4.0. The result is checked with tools/check_bin.py. See docs/making-bins.md.
+A face is the ten digits that a theme shows on the tubes: pictures of 135 x 240 pixels, one per digit. This
+draws them from a TrueType or OpenType font file, in a color with a glow, on a background, and writes
+FOLDER/0.png to 9.png. make_theme.py takes the same options with --font, or the folder with --face. The font
+must allow what you do with the theme: the gallery of the project takes CC-BY-SA-4.0. See docs/making-bins.md.
 """
 
 import argparse
@@ -21,9 +17,12 @@ from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
 
-import check_bin
-from convert import DIGITS, HEIGHT, WIDTH, encode_jpeg, load_face
-from make_clips import REGION_BYTES, build_library
+from convert import DIGITS, HEIGHT, WIDTH
+
+DEFAULT_COLOR = "#ff6e14"
+DEFAULT_BACKGROUND = "#000000"
+DEFAULT_SIZE = 200
+DEFAULT_GLOW = 1.0
 
 
 def render_digit(digit, font, glow, background, glow_amount):
@@ -38,46 +37,36 @@ def render_digit(digit, font, glow, background, glow_amount):
     return image
 
 
+def font_digits(font_path, color=DEFAULT_COLOR, background=DEFAULT_BACKGROUND, size=DEFAULT_SIZE, glow=DEFAULT_GLOW):
+    """The ten digits drawn from a font file, as pictures of one tube."""
+    font = ImageFont.truetype(str(font_path), size)
+    glow_color = ImageColor.getrgb(color)
+    background_color = ImageColor.getrgb(background)
+    return [render_digit(digit, font, glow_color, background_color, glow) for digit in range(DIGITS)]
+
+
+def add_font_options(parser, prefix=""):
+    """The options that draw a face from a font, shared with make_theme.py."""
+    parser.add_argument(f"--{prefix}color", default=DEFAULT_COLOR, help=f"color of the digits with --font (default {DEFAULT_COLOR})")
+    parser.add_argument(f"--{prefix}background", default=DEFAULT_BACKGROUND, help="background with --font (default black)")
+    parser.add_argument(f"--{prefix}size", type=int, default=DEFAULT_SIZE, help=f"size of the digits in pixels with --font (default {DEFAULT_SIZE})")
+    parser.add_argument(f"--{prefix}glow", type=float, default=DEFAULT_GLOW, help="strength of the glow with --font, 0 for none (default 1)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--name", required=True, help="name of the face, up to 15 bytes")
-    parser.add_argument("--author", required=True)
-    parser.add_argument("--license", required=True, help='for the gallery of the project: "CC-BY-SA-4.0"')
-    parser.add_argument("--description", default="")
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--font", type=Path, help="a .ttf or .otf file")
-    source.add_argument("--images", type=Path, help="a folder with 0.png to 9.png")
-    parser.add_argument("--color", default="#ff6e14", help="color of the digits with --font (default #ff6e14)")
-    parser.add_argument("--background", default="#000000", help="background with --font (default black)")
-    parser.add_argument("--size", type=int, default=200, help="size of the digits in pixels with --font (default 200)")
-    parser.add_argument("--glow", type=float, default=1.0, help="strength of the glow with --font, 0 for none (default 1)")
-    parser.add_argument("--gallery", action="store_true", help="also check what the gallery of the project asks")
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--font", type=Path, required=True, help="a .ttf, .otf or .woff file")
+    add_font_options(parser)
     args = parser.parse_args()
-
-    info = {"author": args.author, "license": args.license}
-    if args.description:
-        info["description"] = args.description
     try:
-        if args.font:
-            font = ImageFont.truetype(str(args.font), args.size)
-            glow = ImageColor.getrgb(args.color)
-            background = ImageColor.getrgb(args.background)
-            images = [encode_jpeg(render_digit(digit, font, glow, background, args.glow)) for digit in range(DIGITS)]
-        else:
-            images = load_face(args.images)
-        library = build_library([], [(args.name, images, info)])
+        digits = font_digits(args.font, args.color, args.background, args.size, args.glow)
+        args.folder.mkdir(parents=True, exist_ok=True)
+        for digit, image in enumerate(digits):
+            image.save(args.folder / f"{digit}.png")
     except (ValueError, OSError) as error:
         sys.exit(str(error))
-
-    args.output.write_bytes(library)
-    print(f"{args.output}: {len(library)} of {REGION_BYTES} bytes")
-    report = check_bin.check(library, args.gallery)
-    for rule, message in report.problems:
-        print(f"problem  {rule}: {message}")
-    for rule, message in report.warnings:
-        print(f"warning  {rule}: {message}")
-    sys.exit(0 if report.ok else 1)
+    print(f"{args.folder}: 0.png to 9.png")
 
 
 if __name__ == "__main__":

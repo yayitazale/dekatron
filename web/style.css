@@ -65,16 +65,6 @@ input[type=text], input[type=password], input[type=number], select { background:
 input[type=number] { width: 84px; }
 input[type=color] { width: 44px; height: 38px; padding: 3px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; }
 input[type=range] { accent-color: var(--accent); flex: 1 1 100px; min-width: 0; }
-.slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.slot { position: relative; width: 100%; aspect-ratio: 9 / 14; border-radius: 14px; background: #050505; border: 2px solid transparent; padding: 0; overflow: hidden; display: grid; place-items: center; font-weight: 750; font-size: clamp(16px, 5.5vw, 26px); }
-.slot.on { border-color: var(--accent); }
-.slot.empty { background: var(--raised); border: 2px dashed var(--line); color: var(--muted); font-weight: 400; }
-.slot.pending { opacity: .55; }
-.slot img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cell { position: relative; }
-.cell .x { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgb(0 0 0 / .6); color: #fff; font-size: 14px; line-height: 1; padding: 0; }
-.names { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
-.names span { font-size: 11px; color: var(--muted); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .item:first-of-type { border-top: 0; padding-top: 0; }
 .item .grow { flex: 1 1 0; }
@@ -127,11 +117,11 @@ a.btn { display: inline-block; color: inherit; text-decoration: none; }
 .problems { color: var(--bad); }
 .notes { color: var(--muted); }
 .notes-text { white-space: pre-wrap; margin-bottom: 10px; font-size: 13px; }
-.thumb { width: 36px; height: 56px; border-radius: 8px; background: #050505; overflow: hidden; flex: none; }
-.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.x2 { border: 0; background: var(--raised); color: var(--muted); width: 32px; height: 32px; border-radius: 10px; font-size: 18px; line-height: 1; flex: none; }
 .notice { background: var(--soft); border-radius: 14px; padding: 12px 14px; margin: 10px 0; }
 nav button { position: relative; }
 nav button.dot::after { content: ""; position: absolute; top: 6px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); }
 dialog .row { margin-top: 14px; }
 dialog select { max-width: 100%; }
+.face-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.face-row.ten { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.face-row img { width: 100%; aspect-ratio: 135 / 240; border-radius: 6px; background: #050505; object-fit: cover; display: block; }

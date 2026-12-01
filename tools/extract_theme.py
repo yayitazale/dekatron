@@ -1,13 +1,13 @@
 # Copyright (c) 2026 Joseba Egia and Dekatron contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Take the four animations out of a theme file, as GIFs that tools/make_theme.py takes back.
+"""Take a theme file apart, into pictures that tools/make_theme.py takes back.
 
 Usage: python tools/extract_theme.py surf.theme.bin FOLDER
 
-Writes FOLDER/boot.gif, connecting.gif, online.gif and countdown_end.gif, each a strip of 1370 x 240 pixels
-across the six tubes (the gaps between tubes are black), and FOLDER/theme.json with the name, author, license
-and description of the theme. To change one animation of a theme you have only as a .bin, use
-make_theme.py --base, which does this for you.
+Writes FOLDER/boot.gif, screensaver.gif and countdown_end.gif, each a strip of 1370 x 240 pixels across the
+six tubes (the gaps between tubes are black), the digits of its face as FOLDER/face/0.jpg to 9.jpg, and
+FOLDER/theme.json with the name, author, license and description of the theme. To change part of a theme you
+have only as a .bin, use make_theme.py --base, which does this for you.
 """
 
 import argparse
@@ -20,7 +20,7 @@ from pathlib import Path
 from PIL import Image
 
 import check_bin
-from make_clips import CANVAS_WIDTH, HEIGHT, KIND_CLIP, KIND_THEME, THEME_ROLES, TUBE_COUNT, TUBE_PITCH, WIDTH
+from make_clips import CANVAS_WIDTH, HEIGHT, KIND_CLIP, KIND_FACE, KIND_THEME, THEME_ROLES, TUBE_COUNT, TUBE_PITCH, WIDTH
 
 PATCH = struct.Struct("<BBBBBxH")  # tube, x, y, width, height, blob
 
@@ -91,7 +91,7 @@ def jpeg_canvases(entry):
 
 
 def read_theme(data):
-    """(name, info, {role: (fps, [canvases])}) of a theme file, or ValueError with what is wrong."""
+    """(name, info, [10 JPEG digits], {role: (fps, [canvases])}) of a theme file, or ValueError with what is wrong."""
     report = check_bin.Report()
     entries = check_bin.parse_store(data, report)
     if entries is None:
@@ -112,7 +112,10 @@ def read_theme(data):
     missing = [role for role in THEME_ROLES if role not in clips]
     if missing:
         raise ValueError(f"The theme has no {', '.join(missing)}")
-    return name, info, clips
+    faces = [entry for entry in entries if entry["kind"] == KIND_FACE and entry["per_frame"] == 10]
+    if not faces:
+        raise ValueError("The theme has no face")
+    return name, info, list(faces[0]["images"]), clips
 
 
 def save_gif(path, canvases, fps):
@@ -125,10 +128,12 @@ def main():
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
     try:
-        name, info, clips = read_theme(args.theme.read_bytes())
+        name, info, face, clips = read_theme(args.theme.read_bytes())
     except (ValueError, OSError) as error:
         sys.exit(str(error))
-    args.folder.mkdir(parents=True, exist_ok=True)
+    (args.folder / "face").mkdir(parents=True, exist_ok=True)
+    for digit, jpeg in enumerate(face):
+        (args.folder / "face" / f"{digit}.jpg").write_bytes(jpeg)
     for role, (fps, canvases) in clips.items():
         save_gif(args.folder / f"{role}.gif", canvases, fps)
         print(f"{role}: {len(canvases)} frames at {fps} fps")

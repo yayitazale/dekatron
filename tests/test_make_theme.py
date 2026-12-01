@@ -31,6 +31,19 @@ def save_gif(path, frames):
     frames[0].save(path, save_all=True, append_images=frames[1:], duration=67, loop=0)
 
 
+def save_digits(folder):
+    """A face: ten pictures named 0.png to 9.png, each a gray of its own."""
+    folder.mkdir()
+    for digit in range(10):
+        Image.new("RGB", (135, 240), (20 * digit, 20 * digit, 20 * digit)).save(folder / f"{digit}.png")
+    return folder
+
+
+def digits():
+    """A face as the clock stores it."""
+    return make_theme.face_jpegs([Image.new("RGB", (135, 240), (20 * d, 20 * d, 20 * d)) for d in range(10)])
+
+
 class MakeThemeTest(unittest.TestCase):
     def run_tool(self, folder, *extra):
         output = folder / "test.theme.bin"
@@ -43,15 +56,16 @@ class MakeThemeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
             roles = {}
-            for number, role in enumerate(make_clips.THEME_ROLES[:3]):
+            for number, role in enumerate(make_clips.THEME_ROLES[:2]):
                 save_gif(folder / f"{role}.gif", moving_square(6, color=(255, 40 * number, 0)))
                 roles[role] = folder / f"{role}.gif"
             numbered = folder / "end"
             numbered.mkdir()
             for index, frame in enumerate(moving_square(5, color=(0, 200, 255)), 1):
                 frame.save(numbered / f"{index:04d}.png")
-            result, output = self.run_tool(folder, "--boot", str(roles["boot"]), "--connecting", str(roles["connecting"]),
-                                           "--online", str(roles["online"]), "--countdown_end", str(numbered), "--gallery")
+            face = save_digits(folder / "face")
+            result, output = self.run_tool(folder, "--face", str(face), "--boot", str(roles["boot"]),
+                                           "--screensaver", str(roles["screensaver"]), "--countdown_end", str(numbered), "--gallery")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             report = check_bin.check(output.read_bytes(), gallery=True)
             self.assertTrue(report.ok, report.problems)
@@ -62,7 +76,8 @@ class MakeThemeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             result, _ = self.run_tool(Path(name), "--boot", "x.gif")
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("--connecting", result.stderr)
+            self.assertIn("--face or --font", result.stderr)
+            self.assertIn("--screensaver", result.stderr)
 
 
 def colored_strip(count, color):
@@ -77,21 +92,22 @@ def colored_strip(count, color):
 
 
 class ExtractThemeTest(unittest.TestCase):
-    def make(self, folder, colors=((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0))):
+    def make(self, folder, colors=((255, 0, 0), (0, 255, 0), (255, 255, 0))):
         paths = {}
         for role, color in zip(make_clips.THEME_ROLES, colors):
             save_gif(folder / f"{role}.gif", colored_strip(6, color))
             paths[role] = folder / f"{role}.gif"
         info = {"author": "Tester", "license": "CC-BY-SA-4.0", "description": "Lit tubes"}
-        library, _ = make_theme.build_theme_library("Lit", info, paths, report=lambda _: None)
+        library, _ = make_theme.build_theme_library("Lit", info, digits(), paths, report=lambda _: None)
         return library
 
     def test_a_theme_comes_out_as_it_went_in(self):
         with tempfile.TemporaryDirectory() as name:
             library = self.make(Path(name))
-        title, info, clips = extract_theme.read_theme(library)
+        title, info, face, clips = extract_theme.read_theme(library)
         self.assertEqual((title, info["author"], info["description"]), ("Lit", "Tester", "Lit tubes"))
-        fps, canvases = clips["connecting"]
+        self.assertEqual(face, digits())
+        fps, canvases = clips["screensaver"]
         self.assertEqual(fps, 15)
         self.assertGreaterEqual(len(canvases), 5)  # sampling the GIF at 15 fps may round one away
         self.assertEqual(canvases[0].size, (make_clips.CANVAS_WIDTH, make_clips.HEIGHT))
@@ -112,13 +128,13 @@ class ExtractThemeTest(unittest.TestCase):
             save_gif(folder / "new.gif", colored_strip(4, (255, 0, 255)))
             output = folder / "changed.theme.bin"
             result = subprocess.run([sys.executable, str(ROOT / "tools" / "make_theme.py"), str(output), "--base", str(base),
-                                     "--online", str(folder / "new.gif"), "--gallery"], capture_output=True, text=True, cwd=ROOT)
+                                     "--screensaver", str(folder / "new.gif"), "--gallery"], capture_output=True, text=True, cwd=ROOT)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("(kept)", result.stdout)
-            title, info, clips = extract_theme.read_theme(output.read_bytes())
-        self.assertEqual((title, info["license"]), ("Lit", "CC-BY-SA-4.0"))
-        self.assertEqual(len(clips["online"][1]), 4)
-        self.assertEqual(clips["online"][1][0].getpixel((60, 120)), (255, 0, 255))
+            title, info, face, clips = extract_theme.read_theme(output.read_bytes())
+        self.assertEqual((title, info["license"], face), ("Lit", "CC-BY-SA-4.0", digits()))
+        self.assertEqual(len(clips["screensaver"][1]), 4)
+        self.assertEqual(clips["screensaver"][1][0].getpixel((60, 120)), (255, 0, 255))
         self.assertEqual(clips["boot"][1][0].getpixel((60, 120)), (255, 0, 0))
 
     def test_a_file_that_is_not_a_theme_is_refused(self):

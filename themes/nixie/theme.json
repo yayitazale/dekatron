@@ -1,5 +1,10 @@
 {
+  "gallery": false,
+  "note": "Not a theme: the face built into the firmware, which tools/make_faces.py draws from face.py.",
   "author": "Dekatron",
   "license": "CC-BY-SA-4.0",
-  "face": {"name": "Nixie Tube", "builder": "face.py", "description": "Like a real Nixie tube: a glowing orange wire, the other digits dark behind it and the mesh in front"}
+  "face": {
+    "builder": "face.py",
+    "description": "Like a real Nixie tube: a glowing orange wire, the other digits dark behind it and the mesh in front"
+  }
 }

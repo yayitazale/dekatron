@@ -12,14 +12,6 @@ namespace elekstube_ips {
 static constexpr uint16_t WIDTH = 135;
 static constexpr uint16_t HEIGHT = 240;
 
-static inline uint32_t mix_hash(uint32_t value) {
-  value ^= value >> 16;
-  value *= 0x7FEB352Du;
-  value ^= value >> 15;
-  value *= 0x846CA68Bu;
-  return value ^ (value >> 16);
-}
-
 static inline uint16_t wire_color(uint16_t r, uint16_t g, uint16_t b) {
   const uint16_t color = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
   return static_cast<uint16_t>((color >> 8) | (color << 8));
@@ -33,65 +25,6 @@ static inline uint16_t scaled(const Rgb &color, uint16_t level) {
 static void fill_rows_from_first(uint16_t *strip, uint16_t rows) {
   for (uint16_t row = 1; row < rows; row++) {
     memcpy(strip + row * WIDTH, strip, WIDTH * sizeof(uint16_t));
-  }
-}
-
-static void render_matrix(const EffectFrame &frame, uint16_t *strip, uint16_t first_row, uint16_t rows) {
-  static constexpr uint16_t CELL = 15;
-  static constexpr uint16_t COLUMNS = WIDTH / CELL;
-  static constexpr uint16_t CELL_ROWS = HEIGHT / CELL;
-  static constexpr uint16_t TRAIL = 9;
-  static constexpr uint16_t CYCLE = CELL_ROWS + TRAIL;
-  static constexpr uint32_t GLYPH_MS = 350;
-
-  const Rgb head = {255, 255, 255};
-  const uint32_t glyph_slot = frame.elapsed_ms / GLYPH_MS;
-  uint16_t *pixel = strip;
-  for (uint16_t y = first_row; y < first_row + rows; y++) {
-    const uint16_t cell_row = y / CELL;
-    const uint16_t line = y % CELL;
-    for (uint16_t column = 0; column < COLUMNS; column++) {
-      const uint32_t seed = mix_hash(frame.tube * 97u + column * 31u + 1u);
-      const uint32_t speed = 6 + seed % 10;  // cells per second
-      const uint32_t position = ((seed >> 8) % CYCLE + frame.elapsed_ms * speed / 1000) % CYCLE;
-      const uint16_t behind = (position + CYCLE - cell_row) % CYCLE;
-
-      uint16_t on_color = 0;
-      uint8_t bits = 0;
-      if (behind < TRAIL) {
-        const uint16_t level = (TRAIL - behind) * 256 / TRAIL;
-        on_color = behind == 0 ? scaled(head, frame.dim) : scaled(frame.color, (level * frame.dim) >> 8);
-        // A 5x7 glyph at double size: 14 lines tall, 10 pixels wide.
-        if (line < 14) {
-          const uint32_t glyph = mix_hash(column * 257u + cell_row * 65537u + glyph_slot + frame.tube) & 0x3F;
-          bits = mix_hash(glyph * 7u + line / 2) & 0x1F;
-        }
-      }
-      for (uint16_t x = 0; x < CELL; x++) {
-        const bool lit = x < 10 && ((bits >> (x / 2)) & 1);
-        *pixel++ = lit ? on_color : 0;
-      }
-    }
-  }
-}
-
-static void render_glitch(const EffectFrame &frame, uint16_t *strip, uint16_t first_row, uint16_t rows) {
-  static constexpr uint16_t BAND = 8;
-  static constexpr uint32_t SLOT_MS = 90;
-  const uint32_t slot = frame.elapsed_ms / SLOT_MS;
-  const Rgb inverse = {static_cast<uint8_t>(255 - frame.color.r), static_cast<uint8_t>(255 - frame.color.g),
-                       static_cast<uint8_t>(255 - frame.color.b)};
-  uint16_t *pixel = strip;
-  for (uint16_t y = first_row; y < first_row + rows; y++) {
-    const uint32_t hash = mix_hash((y / BAND) * 131u + slot * 8191u + frame.tube);
-    const uint16_t bright = scaled((hash & 8) != 0 ? frame.color : inverse, frame.dim);
-    const uint16_t dark = scaled(frame.color, frame.dim >> 4);
-    const uint16_t offset = (hash >> 8) % WIDTH;
-    const uint16_t block = 8 + ((hash >> 16) & 31);
-    const bool blank = (hash & 3) == 0;
-    for (uint16_t x = 0; x < WIDTH; x++) {
-      *pixel++ = blank ? dark : (((x + offset) / block) & 1) != 0 ? bright : 0;
-    }
   }
 }
 
@@ -130,12 +63,6 @@ static void render_pulse(const EffectFrame &frame, uint16_t *strip, uint16_t row
 
 void render_effect_strip(const EffectFrame &frame, uint16_t *strip, uint16_t first_row, uint16_t rows) {
   switch (frame.effect) {
-    case Effect::MATRIX:
-      render_matrix(frame, strip, first_row, rows);
-      break;
-    case Effect::GLITCH:
-      render_glitch(frame, strip, first_row, rows);
-      break;
     case Effect::PULSE:
       render_pulse(frame, strip, rows);
       break;

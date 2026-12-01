@@ -1,12 +1,14 @@
 # Copyright (c) 2026 Joseba Egia and Dekatron contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The pictures this file draws are part of the Retrogamer theme, under CC BY-SA 4.0 (themes/LICENSE).
-"""Retrogamer: a pixel space shooter of our own across the six tubes. tools/build_themes.py calls animations() for
-the theme and face() for its clock face, which uses Pixelify Sans (The Pixelify Sans Project Authors, SIL Open
-Font License, PixelifySans-OFL.txt).
+"""Retrogamer: a pixel space shooter of our own across the six tubes, on a screen that glitches. tools/build_themes.py
+calls animations() for the theme and face() for its clock face, which uses Pixelify Sans (The Pixelify Sans Project
+Authors, SIL Open Font License, PixelifySans-OFL.txt).
 
-Everything is drawn on a small canvas, a fifth of the size, and blown up without smoothing: the pixels stay sharp
-and the clock stores them as long runs of one color.
+Everything is drawn on a small canvas, a sixth of the size, and blown up without smoothing: the pixels stay sharp
+and the clock stores them as long runs of one color. The screensaver is the glitch that the firmware used to draw
+by itself: bands of broken signal in cyan and pink, now in the big pixels of the theme. The startup and the end of
+a countdown tear into the same glitch, and the digits are split into cyan and pink like a screen out of tune.
 """
 
 import math
@@ -25,6 +27,10 @@ FOLDER = Path(__file__).parent
 
 SPACE = (4, 4, 16)
 GOLD, RED = (255, 214, 0), (210, 40, 40)
+CYAN, PINK = (60, 200, 255), (255, 80, 160)  # the two colors of the glitch
+GLITCH_FPS = 12
+GLITCH_BAND = 2  # rows of the art in one band of the glitch
+GLITCH_HOLD = 3  # frames that a band keeps its look, each band from its own frame, so only a third changes at once
 SHIP = ["...WW.........",
         "..WCCW........",
         ".WWCCWWW......",
@@ -102,6 +108,62 @@ def explosion(draw, cx, cy, age, size=8, sparks=14, seed=0):
         draw.rectangle((round(cx) - 1, round(cy) - 1, round(cx) + 1, round(cy) + 1), fill=BURST[0])
 
 
+def mix_hash(value):
+    """The hash the firmware used for its glitch: a few rounds of xor and multiply on 32 bits."""
+    value &= 0xFFFFFFFF
+    value ^= value >> 16
+    value = (value * 0x7FEB352D) & 0xFFFFFFFF
+    value ^= value >> 15
+    value = (value * 0x846CA68B) & 0xFFFFFFFF
+    return value ^ (value >> 16)
+
+
+def tube_columns(tube):
+    """The columns of the art that a tube shows."""
+    left = tube * PITCH / P
+    return range(math.floor(left), math.ceil(left + WIDTH / P))
+
+
+def glitch(image, frame, loop, density=1.0, seed=0, cover=True):
+    """Bands of broken signal on every tube: blocks of cyan or pink at an offset, or a dark band, as the firmware
+    drew them. Each band changes every GLITCH_HOLD frames, and the bands take turns, so it never stops moving and
+    comes back after `loop` frames. With cover False the gaps of the blocks show the picture under them, and
+    density leaves that share of the bands alone."""
+    slots = max(1, loop // GLITCH_HOLD)
+    pixels = image.load()
+    for tube in range(6):
+        columns = tube_columns(tube)
+        for band in range(SH // GLITCH_BAND):
+            phase = mix_hash(band * 977 + tube * 131 + seed) % GLITCH_HOLD
+            slot = ((frame + phase) // GLITCH_HOLD) % slots
+            value = mix_hash(band * 131 + slot * 8191 + tube + seed * 65537)
+            if (value >> 24) / 256 >= density:
+                continue
+            bright = CYAN if value & 8 else PINK
+            dark = tuple(channel // 8 for channel in bright)
+            offset = (value >> 8) % 23
+            block = 2 + (value >> 16) % 6
+            blank = value & 3 == 0
+            for y in range(band * GLITCH_BAND, min(SH, (band + 1) * GLITCH_BAND)):
+                for x in columns:
+                    if x >= SW:
+                        continue
+                    if blank:
+                        pixels[x, y] = dark
+                    elif ((x + offset) // block) & 1:
+                        pixels[x, y] = bright
+                    elif cover:
+                        pixels[x, y] = SPACE
+
+
+def tear(frames, first, count, rising=True, seed=0):
+    """Glitch over some frames of art, growing from nothing (rising) or fading away."""
+    for k in range(count):
+        n = first + k
+        share = (k + 1) / count if rising else 1 - k / count
+        glitch(frames[n], n, 10 ** 6, density=share, seed=seed, cover=share > 0.7)
+
+
 def boot():
     """The ship crosses the six tubes from left to right and shoots the asteroid that waits in each next tube."""
     total = 8 * FPS
@@ -127,48 +189,21 @@ def boot():
                 draw.line((round(x), round(sy + 4), round(x) + 3, round(sy + 4)), fill=(255, 255, 120))
                 draw.line((round(x), round(sy + 5), round(x) + 3, round(sy + 5)), fill=(255, 255, 120))
         ship(draw, sx, sy, n)
-        frames.append(blow_up(image))
-    return frames
+        frames.append(image)
+    tear(frames, 0, 6, rising=False, seed=1)  # the screen comes on through the glitch
+    tear(frames, total - 9, 9, rising=True, seed=2)  # and breaks into it before the time shows
+    return [blow_up(image) for image in frames]
 
 
-def connecting():
-    """The ship flies across the tubes over stars that scroll by, once a loop."""
-    total = 6 * FPS
+def screensaver():
+    """The glitch, over and over: every tube a column of broken bands in cyan and pink. It loops seamlessly."""
+    total = 4 * GLITCH_FPS - 4 * GLITCH_FPS % GLITCH_HOLD
     frames = []
     for n in range(total):
-        t = n / total
-        image = sky(shift=SW * t * 2)  # the near stars go round twice and the far ones once, so the loop is seamless
-        draw = ImageDraw.Draw(image)
-        ship(draw, -16 + (SW + 32) * t, SH / 2 - 5 + math.sin(2 * math.pi * t * 3) * 4, n)
+        image = Image.new("RGB", (SW, SH), SPACE)
+        glitch(image, n, total)
         frames.append(blow_up(image))
-    return frames
-
-
-def online():
-    """The ship dashes across all six tubes with a trail of colors, and the tubes sparkle."""
-    total = 3 * FPS
-    trail = [(255, 80, 160), (255, 214, 0), (60, 200, 255)]
-    frames = []
-    rng = random.Random(9)
-    sparkles = [(rng.uniform(0, SW), rng.randrange(4, SH - 4), rng.randrange(10, total)) for _ in range(24)]
-    for n in range(total):
-        image = sky()
-        draw = ImageDraw.Draw(image)
-        sx = -16 + (SW + 32) * min(1, n / 22) ** 1.5
-        sy = SH / 2 - 5
-        for k, color in enumerate(trail):
-            draw.line((0, round(sy + 3 + k), round(sx) - 2, round(sy + 3 + k)), fill=color)
-        for x, y, start in sparkles:
-            age = n - start
-            if 0 <= age < 8:
-                reach = 1 if age < 4 else 2
-                color = GOLD if age < 5 else (255, 255, 255)
-                for dx, dy in ((0, 0), (reach, 0), (-reach, 0), (0, reach), (0, -reach)):
-                    draw.point((round(x) + dx, y + dy), fill=color)
-        if sx < SW + 16:
-            ship(draw, sx, sy, n)
-        frames.append(blow_up(image))
-    return frames
+    return GLITCH_FPS, frames
 
 
 def countdown_end():
@@ -197,26 +232,36 @@ def countdown_end():
                     draw.point((round(x), round(y)), fill=color)
             if age < 5:
                 draw.ellipse((middle - 6 - age, SH / 2 - 6 - age, middle + 6 + age, SH / 2 + 6 + age), fill=BURST[min(3, age)])
-        frames.append(blow_up(image))
-    return frames
+        frames.append(image)
+    tear(frames, boom, 5, rising=False, seed=3)  # the blast shakes the signal
+    tear(frames, total - 10, 10, rising=True, seed=4)  # and the screen breaks before the time comes back
+    return [blow_up(image) for image in frames]
 
 
 def animations():
-    """{role: frames of the whole strip}, at FPS."""
-    return {"boot": boot(), "connecting": connecting(), "online": online(), "countdown_end": countdown_end()}
+    """{role: frames of the whole strip, at FPS, or (fps, frames)}."""
+    return {"boot": boot(), "screensaver": screensaver(), "countdown_end": countdown_end()}
 
 
 def face():
-    """The ten digits: Pixelify Sans Bold in gold with a red shadow, in big sharp pixels on dark."""
+    """The ten digits: Pixelify Sans Bold in gold, split into cyan and pink like a screen out of tune, with one thin
+    slice of each digit pushed aside by the glitch, in big sharp pixels on dark."""
     size = 4  # pixels of the font to pixels of the tube
     font = ImageFont.truetype(str(FOLDER / "PixelifySans-Bold.woff"), 46)
     digits = []
     for digit in range(10):
         small = Image.new("RGB", (math.ceil(WIDTH / size), HEIGHT // size), (14, 10, 30))
         draw = ImageDraw.Draw(small)
-        draw.fontmode = "1"  # no smoothing: pure pixels of gold and red
+        draw.fontmode = "1"  # no smoothing: pure pixels
         cx, cy = small.width / 2, small.height / 2
-        draw.text((cx + 1, cy + 1), str(digit), fill=RED, font=font, anchor="mm")
+        draw.text((cx - 1, cy), str(digit), fill=CYAN, font=font, anchor="mm")
+        draw.text((cx + 1, cy), str(digit), fill=PINK, font=font, anchor="mm")
         draw.text((cx, cy), str(digit), fill=GOLD, font=font, anchor="mm")
+        # One row of the digit slides a pixel sideways, away from the middle, where it would change its shape.
+        value = mix_hash(digit * 31 + 5)
+        top = (16 + value % 6) if value & 2 else (40 + value % 6)
+        band = small.crop((0, top, small.width, top + 1))
+        small.paste((14, 10, 30), (0, top, small.width, top + 1))
+        small.paste(band, (1 if value & 1 else -1, top))
         digits.append(small.resize((small.width * size, small.height * size), Image.NEAREST).crop((0, 0, WIDTH, HEIGHT)))
     return digits

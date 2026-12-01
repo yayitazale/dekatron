@@ -1,9 +1,8 @@
 // Copyright (c) 2026 Joseba Egia and Dekatron contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The page of the clock. It runs in the browser, and everything it does goes through the API in docs/api.md.
-// It controls the clock, uploads files (themes, faces, backups, firmware) and keeps a backup. Making themes
-// and faces is done on the site of the project, which cannot talk to the clock: a file is made there and
-// uploaded here.
+// It controls the clock, uploads files (a theme or a firmware) and keeps a copy of the theme. Making themes is
+// done on the site of the project, which cannot talk to the clock: a file is made there and uploaded here.
 (() => {
   "use strict";
   const Store = DekatronStore;
@@ -11,11 +10,8 @@
   const Update = DekatronUpdate;
   const Colors = DekatronColor;
 
-  const BUILT_IN = ["Nixie"]; // the face of the firmware, which the store does not hold
-  const MAX_FACES = Store.MAX_FACES + BUILT_IN.length;
-  const FACE_COLORS = { Nixie: "#ff8a2a" };
-  // A theme is these four animations, and the clock always needs all of them.
-  const ROLES = [["boot", "Startup"], ["connecting", "Connecting"], ["online", "Connected"], ["countdown_end", "Countdown finale"]];
+  // A theme is a face and these animations, and the clock always needs all of them.
+  const ROLES = [["boot", "Startup"], ["screensaver", "Screensaver"], ["countdown_end", "Countdown finale"]];
   const VIEWS = ["clock", "files", "settings"];
   const TITLES = { clock: "Clock", files: "Files", settings: "Settings" };
   const ICONS = {
@@ -51,7 +47,7 @@
     offline: false,
     view: VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "clock",
     password: sessionStorage.getItem("dekatron-password"),
-    store: null, // the store of the clock as the page last read it, for the faces and the theme it shows
+    store: null, // the store of the clock as the page last read it, for the theme it shows
     loadingStore: false,
     previews: new Map(),
     busy: false,
@@ -174,7 +170,7 @@
 
   const signature = () => JSON.stringify([
     app.view, app.store && app.store.entries.map((entry) => entry.name), app.update && app.update.version,
-    app.state && [app.state.faces, app.state.clips, app.state.settings, app.state.store.size, app.state.store.status,
+    app.state && [app.state.settings, app.state.store.size, app.state.store.status, app.state.store.theme,
       /^countdown/.test(app.state.animation), app.state.controls, app.state.version],
   ]);
 
@@ -218,7 +214,7 @@
     app.previews.clear();
     for (const entry of parsed.entries) {
       if (entry.kind === Store.KIND_FACE) {
-        app.previews.set(entry.name, [1, 2, 3, 4].map((digit) => URL.createObjectURL(new Blob([entry.images[digit]], { type: "image/jpeg" }))));
+        app.previews.set("face", entry.images.map((image) => URL.createObjectURL(new Blob([image], { type: "image/jpeg" }))));
       }
     }
   }
@@ -244,7 +240,6 @@
     }
   }
 
-  const storeFaces = (entries = app.store ? app.store.entries : []) => entries.filter((entry) => entry.kind === Store.KIND_FACE);
   const storeTheme = (entries = app.store ? app.store.entries : []) => entries.find((entry) => entry.kind === Store.KIND_THEME);
 
   // Sends a new store, which replaces the whole previous one in the clock.
@@ -270,10 +265,6 @@
     }
     await refresh();
     render();
-  }
-
-  function build(entries) {
-    return Store.build(entries, app.state.store.capacity);
   }
 
   // A firmware file is checked before it is sent, and the clock checks it again before it takes it.
@@ -313,23 +304,12 @@
 
   const today = () => new Date().toISOString().slice(0, 10).replace(/-/g, "");
 
-  async function downloadBackup() {
+  // The theme of the clock as a file, which brings it back when it is uploaded again.
+  async function downloadTheme() {
     try {
       const response = await request("GET", "/api/store");
       if (!response.ok) throw new Error(`error ${response.status}`);
-      saveFile(await response.blob(), `dekatron-backup-${today()}.bin`);
-    } catch (error) {
-      toast(error.message, true);
-    }
-  }
-
-  // The theme of the store as a file of its own, which the clock takes in Files.
-  function downloadTheme() {
-    try {
-      const entries = app.store.entries;
-      const clips = ROLES.map(([name]) => entries.find((entry) => entry.kind === Store.KIND_CLIP && entry.name === name));
-      if (!storeTheme() || clips.includes(undefined)) throw new Error("The theme is not complete");
-      saveFile(Store.build([storeTheme(), ...clips]), `${storeTheme().name}.theme.bin`);
+      saveFile(await response.blob(), `${app.state.store.theme || "dekatron"}-${today()}.theme.bin`);
     } catch (error) {
       toast(error.message, true);
     }
@@ -371,7 +351,7 @@
     if (controls.displays === undefined && controls.brightness === undefined) return "";
     return card("Displays",
       controls.displays === undefined ? "" : h("div", { class: "row between" }, h("span", {}, "On"), toggle(controls.displays, "Displays", (value) => control({ displays: value }))),
-      controls.brightness === undefined ? "" : slider("Brightness", controls.brightness, 5, 100, 5, (value) => control({ brightness: value })));
+      controls.brightness === undefined ? "" : slider("Brightness", controls.brightness, 10, 100, 10, (value) => control({ brightness: value })));
   }
 
   function cardLights(controls) {
@@ -405,25 +385,25 @@
         h("div", { class: "row between" }, h("span", {}, "Night mode"), toggle(night.on, "Night mode", (value) => control({ night: { on: value } }))),
         night.start === undefined ? "" : h("div", { class: "row" }, h("span", { class: "muted" }, "From"), hours(night.start, (value) => control({ night: { start: value } }), "From"),
           h("span", { class: "muted" }, "to"), hours(night.end, (value) => control({ night: { end: value } }), "To")),
-        night.brightness === undefined ? "" : slider("Dimmed to", night.brightness, 0, 100, 5, (value) => control({ night: { brightness: value } }))));
+        night.brightness === undefined ? "" : slider("Dimmed to", night.brightness, 0, 100, 10, (value) => control({ night: { brightness: value } }))));
   }
 
   // ---- clock -----------------------------------------------------------------------------------
 
-  // The faces in their five slots: the one of the firmware, then those of the store.
-  function faceSlots() {
-    const live = app.state.faces;
-    return [...live.filter((name) => BUILT_IN.includes(name)), ...live.filter((name) => !BUILT_IN.includes(name))].map((name) => ({ name, builtIn: BUILT_IN.includes(name) }));
-  }
-
-  function faceSlot(face, state) {
-    const preview = app.previews.get(face.name);
-    const content = preview
-      ? h("img", { src: preview[1], alt: "" })
-      : h("span", { style: `color:${FACE_COLORS[face.name] || "#ffb020"};text-shadow:0 0 10px currentColor` }, "12");
-    return h("div", { class: "cell" },
-      h("button", { class: "slot" + (state.settings.face === face.name ? " on" : ""), "aria-label": face.name,
-        onclick: () => act(() => call("POST", "/api/settings", { face: face.name })) }, content));
+  // The theme as the tubes show it: the digits of its face, with the time of now.
+  function cardTheme() {
+    const preview = app.previews.get("face");
+    const theme = storeTheme();
+    const info = theme ? Store.themeInfo(theme) : {};
+    const now = new Date();
+    const digits = [now.getHours(), now.getMinutes(), now.getSeconds()].flatMap((value) => [Math.floor(value / 10), value % 10]);
+    const tubes = preview
+      ? h("div", { class: "face-row" }, digits.map((digit) => h("img", { src: preview[digit], alt: String(digit) })))
+      : h("p", { class: "muted" }, app.state.store.theme ? "Loading…" : "No theme: the clock shows its built-in Nixie digits.");
+    return card(["Theme", h("a", { href: "#files" }, "Change")],
+      h("div", { class: "big" }, app.state.store.theme || "Nixie"),
+      byLine(info) ? h("div", { class: "muted" }, byLine(info)) : "",
+      h("div", { style: "margin-top:12px" }, tubes));
   }
 
   const go = (view) => { location.hash = view; };
@@ -431,31 +411,20 @@
   function viewClock() {
     const state = app.state;
     loadStore();
-    const faces = faceSlots();
-    const slots = [...Array(MAX_FACES).keys()].map((index) => faces[index]
-      ? faceSlot(faces[index], state)
-      : h("div", { class: "cell" }, h("button", { class: "slot empty", "aria-label": "Add a face", onclick: () => go("files") }, "+")));
-    const seconds = h("input", { type: "number", min: 1, max: 3600, value: 10, "aria-label": "Seconds" });
     const minutes = h("input", { type: "number", min: 1, max: 60, value: 5, "aria-label": "Minutes" });
     const running = /^countdown/.test(state.animation);
     const controls = state.controls || {};
 
     return h("div", {},
+      cardTheme(),
       cardDisplays(controls),
       cardLights(controls),
       cardDisplay(controls),
-      card(["Clock face", `${MAX_FACES - faces.length} of ${MAX_FACES} free`], h("div", { class: "slots" }, slots),
-        h("div", { class: "names" }, [...Array(MAX_FACES).keys()].map((index) => h("span", {}, faces[index] ? faces[index].name : "free")))),
       card("Countdown",
         h("div", { class: "row" }, h("span", { class: "muted" }, "Minutes"), minutes,
-          h("button", { class: "btn primary", onclick: () => act(() => call("POST", "/api/play", { type: "effect", name: "countdown", duration: Math.max(1, +minutes.value || 5) * 60 })) }, "Start"),
+          h("button", { class: "btn primary", onclick: () => act(() => call("POST", "/api/countdown", { seconds: Math.max(1, +minutes.value || 5) * 60 })) }, "Start"),
           running ? h("button", { class: "btn", onclick: () => act(() => call("POST", "/api/stop")) }, "Cancel") : ""),
-        running ? h("p", { class: "count", id: "left" }) : ""),
-      card("Effects",
-        h("div", { class: "row" }, h("span", { class: "muted" }, "Seconds"), seconds,
-          h("button", { class: "btn", onclick: () => act(() => call("POST", "/api/stop")) }, "Stop")),
-        h("div", { class: "chips", style: "margin-top:12px" }, ["matrix", "glitch", "sweep", "pulse"].map((name) =>
-          h("button", { class: "chip", onclick: () => act(() => call("POST", "/api/play", { type: "effect", name, duration: +seconds.value || 10 })) }, name)))));
+        running ? h("p", { class: "count", id: "left" }) : ""));
   }
 
   // ---- files -----------------------------------------------------------------------------------
@@ -466,7 +435,7 @@
   async function openFile(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const report = Store.checkBin(bytes);
-    const names = { theme: "Theme", face: "Clock face", backup: "Backup", firmware: "Firmware" };
+    const names = { theme: "Theme", firmware: "Firmware" };
     const title = report.type === "unknown" ? "Not a file for the clock" : `${names[report.type]}${report.name ? `: ${report.name}` : ""}`;
     const lines = [
       report.type !== "unknown" ? h("p", { class: "muted" }, [byLine(report.info), kilobytes(bytes.length)].filter(Boolean).join(" · ")) : "",
@@ -477,29 +446,14 @@
     let box;
     const close = () => box.close();
     const cancel = h("button", { class: "btn", onclick: close }, report.ok ? "Cancel" : "Close");
-    const choose = h("select", { class: "grow", "aria-label": "Slot" });
-    const backupFirst = h("button", { class: "btn", onclick: downloadBackup }, "Download a backup first");
+    const keepFirst = h("button", { class: "btn", disabled: !app.state.store.ready, onclick: downloadTheme }, "Download the current one first");
     const action = (label, work) => h("button", { class: "btn primary", onclick: () => { close(); work(); } }, label);
     const buttons = [];
     const extra = [];
 
     if (report.ok && report.type === "theme") {
-      extra.push(h("p", { class: "muted" }, "It replaces the theme of the clock. The faces stay."));
-      buttons.push(action("Install theme", () => installTheme(bytes)), backupFirst);
-    } else if (report.ok && report.type === "face") {
-      if (!app.store) await loadStore();
-      const faces = storeFaces();
-      if (faces.length < Store.MAX_FACES) choose.append(h("option", { value: "free" }, `Add as a new face (${Store.MAX_FACES - faces.length} free)`));
-      for (const [index, entry] of faces.entries()) {
-        choose.append(h("option", { value: String(index) }, entry.name === report.name ? `Replace ${entry.name} (same name)` : `Replace ${entry.name}`));
-      }
-      const same = faces.findIndex((entry) => entry.name === report.name);
-      if (same >= 0) choose.value = String(same);
-      extra.push(h("div", { class: "row" }, choose));
-      buttons.push(action("Install face", () => installFace(bytes, choose.value)), backupFirst);
-    } else if (report.ok && report.type === "backup") {
-      extra.push(h("p", { class: "muted" }, "It replaces everything the clock keeps: all the faces and the theme."));
-      buttons.push(action("Restore", () => sendStore(bytes, "The clock has the backup")), backupFirst);
+      extra.push(h("p", { class: "muted" }, "It replaces the theme of the clock: its digits and its animations."));
+      buttons.push(action("Install theme", () => sendStore(bytes, `The clock has ${report.name}`)), keepFirst);
     } else if (report.ok && report.type === "firmware") {
       if (app.state.settings.password) {
         extra.push(h("p", { class: "muted" }, "The clock checks it, restarts, and keeps the old firmware if the new one does not start."));
@@ -511,54 +465,10 @@
     box = dialog(title, h("div", {}, lines, extra), [...buttons, cancel]);
   }
 
-  async function installTheme(bytes) {
-    try {
-      const incoming = Store.parse(bytes).entries;
-      const clips = ROLES.map(([name]) => incoming.find((entry) => entry.kind === Store.KIND_CLIP && entry.name === name));
-      const current = (await fetchStore()).entries;
-      // The theme of the file takes the place of the one of the clock, and the faces stay.
-      const next = [...storeFaces(current), ...incoming.filter((entry) => entry.kind === Store.KIND_THEME), ...clips];
-      await sendStore(build(next), "The clock has the new theme");
-    } catch (error) {
-      toast(error.message, true);
-    }
-  }
-
-  async function installFace(bytes, slot) {
-    try {
-      const face = Store.parse(bytes).entries.find((entry) => entry.kind === Store.KIND_FACE);
-      const current = (await fetchStore()).entries;
-      const faces = storeFaces(current);
-      const replaced = slot === "free" ? undefined : faces[+slot];
-      if (!replaced && faces.length >= Store.MAX_FACES) throw new Error("All the slots are in use. Choose one to replace");
-      if (faces.some((entry) => entry.name === face.name && entry !== replaced)) throw new Error("A face with that name is already there. Choose it to replace");
-      const next = replaced ? current.map((entry) => (entry === replaced ? face : entry)) : [...current, face];
-      await sendStore(build(next), `The clock has ${face.name}`);
-    } catch (error) {
-      toast(error.message, true);
-    }
-  }
-
-  function removeFace(entry) {
-    const box = dialog(`Remove ${entry.name}?`, h("p", { class: "muted" }, "The face is deleted from the clock. Download a backup first if you want to keep it."), [
-      h("button", { class: "btn danger", onclick: async () => {
-        box.close();
-        try {
-          const next = (await fetchStore()).entries.filter((candidate) => candidate.kind !== Store.KIND_FACE || candidate.name !== entry.name);
-          if (!next.length) throw new Error("The store cannot be empty: install a theme or a face first");
-          await sendStore(build(next), `${entry.name} is removed`);
-        } catch (error) {
-          toast(error.message, true);
-        }
-      } }, "Remove"),
-      h("button", { class: "btn", onclick: () => box.close() }, "Cancel"),
-    ]);
-  }
-
   function cardUpload() {
     const input = h("input", { type: "file", accept: ".bin", hidden: true, onchange: (event) => { const file = event.target.files[0]; event.target.value = ""; if (file) openFile(file); } });
     const box = card("Upload a file",
-      h("p", { class: "muted" }, "A theme, a clock face, a backup or a firmware, as a .bin file. The page says what it is before it changes anything."),
+      h("p", { class: "muted" }, "A theme or a firmware, as a .bin file. The page says what it is before it changes anything."),
       h("div", { class: "row" }, h("button", { class: "btn primary", onclick: () => input.click() }, "Choose a file"), input),
       h("p", { class: "muted" }, "You can also drop it here."));
     box.classList.add("drop");
@@ -569,33 +479,23 @@
   }
 
   function cardInstalled() {
-    if (!app.store) return card("On the clock", h("p", { class: "muted" }, "Loading…"));
+    if (!app.store) return card("On the clock", h("p", { class: "muted" }, app.state.store.ready ? "Loading…" : "No theme: the clock shows its built-in Nixie digits."));
     const entries = app.store.entries;
     const theme = storeTheme();
     const info = theme ? Store.themeInfo(theme) : {};
-    const clips = app.state.clips;
+    const preview = app.previews.get("face");
     const rows = ROLES.map(([name, label]) => {
-      const clip = clips.find((candidate) => candidate.name === name);
+      const clip = entries.find((entry) => entry.kind === Store.KIND_CLIP && entry.name === name);
       return h("div", { class: "item" },
-        clip ? h("button", { class: "round", "aria-label": `Play ${label}`, onclick: () => act(() => call("POST", "/api/play", { type: "clip", name, loop: 1 })) }, icon("play")) : "",
         h("div", { class: "grow" }, h("div", { class: "name" }, label),
-          h("div", { class: "muted" }, clip ? `${(clip.frames / clip.fps).toFixed(1)} s · ${clip.fps} fps` : "Missing", clip && clip.leds ? h("span", { class: "tag" }, "lights") : "")));
-    });
-    const faces = storeFaces(entries).map((entry) => {
-      const preview = app.previews.get(entry.name);
-      const faceInfo = Store.faceInfo(entry);
-      return h("div", { class: "item" },
-        h("div", { class: "thumb" }, preview ? h("img", { src: preview[1], alt: "" }) : ""),
-        h("div", { class: "grow" }, h("div", { class: "name" }, entry.name), h("div", { class: "muted" }, byLine(faceInfo) || "No author")),
-        h("button", { class: "x2", "aria-label": `Remove ${entry.name}`, onclick: () => removeFace(entry) }, "×"));
+          h("div", { class: "muted" }, clip ? `${(clip.frames / clip.fps).toFixed(1)} s · ${clip.fps} fps` : "Missing", clip && clip.reserved & 1 ? h("span", { class: "tag" }, "lights") : "")));
     });
     return card("On the clock",
       h("div", { class: "big" }, theme ? theme.name : "No theme"),
-      h("div", { class: "muted" }, [byLine(info), `store ${kilobytes(app.state.store.size)}`].filter(Boolean).join(" · ")),
+      h("div", { class: "muted" }, [byLine(info), kilobytes(app.state.store.size)].filter(Boolean).join(" · ")),
       info.description ? h("p", { class: "muted", style: "margin:8px 0 0" }, info.description) : "",
-      h("div", { style: "margin-top:12px" }, rows),
-      h("h2", { style: "margin:18px 0 8px" }, "Faces"),
-      h("div", {}, faces.length ? faces : h("p", { class: "muted" }, "Only the built-in face. Upload a face to add more.")));
+      preview ? h("div", { class: "face-row ten", style: "margin-top:12px" }, preview.map((link, digit) => h("img", { src: link, alt: String(digit) }))) : "",
+      h("div", { style: "margin-top:12px" }, rows));
   }
 
   function viewFiles() {
@@ -604,13 +504,12 @@
     return h("div", {},
       cardUpload(),
       cardInstalled(),
-      card("Backup",
-        h("p", { class: "muted" }, `The faces and the theme of the clock, ${kilobytes(state.store.size)}. Keep a copy before trying things; uploading a backup file brings it back.`),
+      card("Keep a copy",
+        h("p", { class: "muted" }, "The theme of the clock as a file. Upload it again to bring it back."),
         h("div", { class: "row" },
-          h("button", { class: "btn", disabled: !state.store.ready, onclick: downloadBackup }, "Download backup"),
-          h("button", { class: "btn", disabled: !storeTheme(), onclick: downloadTheme }, "Download theme"))),
+          h("button", { class: "btn", disabled: !state.store.ready, onclick: downloadTheme }, "Download theme"))),
       card("Make your own",
-        h("p", { class: "muted" }, "Themes and faces are made on the site of the project, in your browser, and come out as a file to upload here. The site cannot talk to the clock itself."),
+        h("p", { class: "muted" }, "Themes are made on the site of the project, in your browser, and come out as a file to upload here. The site cannot talk to the clock itself."),
         h("div", { class: "row" },
           h("a", { class: "btn", href: Update.SITE + "themes", target: "_blank", rel: "noopener" }, "Gallery of themes"),
           h("a", { class: "btn", href: Update.SITE + "creator/", target: "_blank", rel: "noopener" }, "Creator"))));

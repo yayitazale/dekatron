@@ -1,47 +1,40 @@
 # Copyright (c) 2026 Joseba Egia and Dekatron contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build the store of the clock: its clock faces and clips.
+"""The store of the clock: the file format of a theme, and how its animations are read and encoded.
 
-Usage: python tools/make_clips.py store.bin --face Marble=faces/marble --clip alarm=alarm.gif --fps 15
+A theme is the whole look of the clock: one face (ten digits) and the animations boot, screensaver
+and countdown_end. The store holds that one theme and nothing else. Themes are made with
+tools/make_theme.py or tools/build_themes.py; this module holds the format they share.
 
-A face is a folder with one image per digit, named 0 to 9 with any image extension. A clip comes
-from a GIF, animated WebP or video, and shows the same picture on every tube, or with ":panorama"
-one picture across all six, cropped to leave out the gap between screens. Panoramas play at only
-3 to 4 fps. Videos need ffmpeg on the PATH. For animations that cross the tubes, see
+A clip comes from a GIF, animated WebP or video, and shows the same picture on every tube, or with
+":panorama" one picture across all six, cropped to leave out the gap between screens. Panoramas play
+at only 3 to 4 fps. Videos need ffmpeg on the PATH. For animations that cross the tubes, see
 tools/make_scenes.py.
-
-The store replaces the whole previous one. Serve the file over HTTP and publish
-{"url": "http://host/store.bin"} to elekstube/elekstube/store/download, or flash it over USB at
-0x2E0000.
 """
 
-import argparse
 import binascii
 import json
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image, ImageSequence
 
-from convert import DIGITS, HEIGHT, WIDTH, encode_jpeg, fit_image, load_face
+from convert import DIGITS, HEIGHT, WIDTH, encode_jpeg, fit_image
 
 REGION_BYTES = 0x120000
 FLASH_OFFSET = 0x2E0000
 MAGIC = b"EKST"
-VERSION = 2
+VERSION = 3
 NAME_BYTES = 16
 KIND_CLIP = 0
 KIND_FACE = 1
 KIND_THEME = 2
-MAX_FACES = 4  # besides the one built into the firmware
-THEME_ROLES = ("boot", "connecting", "online", "countdown_end")
+THEME_ROLES = ("boot", "screensaver", "countdown_end")
 MAX_THEME_INFO = 512
-FACE_INFO_IMAGES = DIGITS + 1  # a face may carry a last image: its information as JSON, like a theme
 HEADER = struct.Struct("<4sIIII")  # magic, version, total size, CRC32 of the rest, entry count
 # name, table offset, frames, fps, images per frame, kind, scene blobs, reserved
 ENTRY = struct.Struct(f"<{NAME_BYTES}sIIHBBHH")
@@ -148,36 +141,47 @@ def encode_panorama(frames, quality):
 
 
 def theme_info(info):
-    """The data of a theme or a face as it is stored: compact JSON, such as {"author": ..., "license": ...}."""
+    """The data of a theme as it is stored: compact JSON, such as {"author": ..., "license": ...}."""
     encoded = json.dumps(info, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(encoded) > MAX_THEME_INFO:
-        raise ValueError(f"The data of a theme or a face takes {len(encoded)} bytes and the limit is {MAX_THEME_INFO}")
+        raise ValueError(f"The data of a theme takes {len(encoded)} bytes and the limit is {MAX_THEME_INFO}")
     return encoded
 
 
-def build_library(clips, faces=(), theme=None):
-    """Packs the store: faces as (name, [10 JPEG byte strings]) or (name, [10 JPEG byte strings], info), clips
-    as (name, fps, frames) and a theme.
+def build_theme(name, info, face, clips):
+    """A whole theme, ready for the clock: its name and info (a dict with the author, the license and a
+    description), its face as ten JPEG byte strings, one per digit, and its clips as {role: (fps, frames)}
+    with every role of THEME_ROLES and no other."""
+    missing = [role for role in THEME_ROLES if role not in clips]
+    extra = sorted(set(clips) - set(THEME_ROLES))
+    if missing or extra:
+        raise ValueError(f"A theme has exactly the animations {', '.join(THEME_ROLES)}"
+                         + (f"; missing {', '.join(missing)}" if missing else "")
+                         + (f"; not part of a theme: {', '.join(extra)}" if extra else ""))
+    return build_library([(role, *clips[role]) for role in THEME_ROLES], face=(name, face), theme=(name, info))
 
-    A clip is a list of frames, each a list of JPEG byte strings, or a Scene. A theme is
-    (name, info), where info is a dict with the author, the license and a description. Identical
-    images are stored once. A store holds at most MAX_FACES faces, and one theme.
+
+def build_library(clips, face=None, theme=None):
+    """Packs a store: a theme as (name, info), a face as (name, [10 JPEG byte strings]) and clips as
+    (name, fps, frames). build_theme() makes one the clock takes; this lower level also packs parts of
+    one, for the tests.
+
+    A clip is a list of frames, each a list of JPEG byte strings, or a Scene. Identical images are
+    stored once.
     """
-    items = [(KIND_FACE, face[0], 1, [list(face[1]) + ([theme_info(face[2])] if len(face) > 2 and face[2] else [])])
-             for face in faces]
+    items = []
     if theme is not None:
         items.append((KIND_THEME, theme[0], 1, [[theme_info(theme[1])]]))
+    if face is not None:
+        items.append((KIND_FACE, face[0], 1, [list(face[1])]))
     items += [(KIND_CLIP, name, fps, frames) for name, fps, frames in clips]
     if not items:
-        raise ValueError("Expected at least one face, clip or theme")
-    if len(faces) > MAX_FACES:
-        raise ValueError(f"A store holds at most {MAX_FACES} faces")
-    for kind in (KIND_FACE, KIND_CLIP):
-        names = [name for item_kind, name, _, _ in items if item_kind == kind]
-        if len(set(names)) != len(names):
-            raise ValueError("Names must be unique")
+        raise ValueError("Expected a theme, a face or a clip")
+    names = [name for kind, name, _, _ in items if kind == KIND_CLIP]
+    if len(set(names)) != len(names):
+        raise ValueError("Names must be unique")
     if len(items) > 255:
-        raise ValueError("The store holds at most 255 faces and clips")
+        raise ValueError("The store holds at most 255 entries")
 
     position = HEADER.size + ENTRY.size * len(items)
     tables = []
@@ -196,7 +200,7 @@ def build_library(clips, faces=(), theme=None):
         if not frames or not 1 <= fps <= 60:
             raise ValueError(f"{name}: invalid frames or fps")
         images_per_frame = len(frames[0])
-        allowed = {KIND_FACE: (DIGITS, FACE_INFO_IMAGES), KIND_THEME: (1,)}.get(kind, (1, TUBE_COUNT))
+        allowed = {KIND_FACE: (DIGITS,), KIND_THEME: (1,)}.get(kind, (1, TUBE_COUNT))
         if images_per_frame not in allowed or any(len(frame) != images_per_frame for frame in frames):
             raise ValueError(f"{name}: inconsistent images per frame")
         tables.append(position)
@@ -230,44 +234,3 @@ def build_library(clips, faces=(), theme=None):
     if total > REGION_BYTES:
         raise ValueError(f"The store takes {total} bytes but the region holds {REGION_BYTES}")
     return HEADER.pack(MAGIC, VERSION, total, binascii.crc32(body), len(items)) + body
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--face", action="append", default=[], metavar="NAME=FOLDER", dest="faces")
-    parser.add_argument("--clip", action="append", default=[], metavar="NAME=FILE[:panorama]", dest="clips")
-    parser.add_argument("--fps", type=int, default=15)
-    parser.add_argument("--quality", type=int, default=70)
-    args = parser.parse_args()
-    if not args.faces and not args.clips:
-        parser.error("Expected at least one --face or --clip")
-
-    faces = []
-    clips = []
-    try:
-        for entry in args.faces:
-            name, separator, folder = entry.partition("=")
-            if not separator:
-                parser.error(f"Expected NAME=FOLDER: {entry}")
-            faces.append((name, load_face(folder)))
-        for entry in args.clips:
-            name, separator, source = entry.partition("=")
-            if not separator:
-                parser.error(f"Expected NAME=FILE: {entry}")
-            panorama = source.endswith(":panorama")
-            path = source[: -len(":panorama")] if panorama else source
-            frames = read_frames(path, args.fps)
-            encoded = encode_panorama(frames, args.quality) if panorama else encode_common(frames, args.quality)
-            clips.append((name, args.fps, encoded))
-            print(f"{name}: {len(frames)} frames, {sum(len(i) for frame in encoded for i in frame)} bytes")
-        library = build_library(clips, faces)
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
-        sys.exit(str(error))
-
-    args.output.write_bytes(library)
-    print(f"{args.output}: {len(library)} of {REGION_BYTES} bytes")
-
-
-if __name__ == "__main__":
-    main()

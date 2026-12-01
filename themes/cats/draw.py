@@ -5,9 +5,8 @@
 animations() for the theme and face() for its clock face, which uses Fredoka (The Fredoka Project Authors, SIL Open
 Font License, Fredoka-OFL.txt).
 
-Two tones and sharp edges: little changes from one frame to the next, so the theme is small. The cat that licks
-its paw while the clock connects is the one that stretches and walks off when it joins: online goes on from
-where connecting leaves it.
+Two tones and sharp edges: little changes from one frame to the next, so the theme is small. The screensaver is the
+cat that sits and licks its paw, over and over.
 """
 
 import math
@@ -145,7 +144,7 @@ def lick_at(phase):
     return 0.0
 
 
-def connecting():
+def screensaver():
     """The cat sits in the third tube and licks its paw, over and over."""
     total = 6 * FPS
     frames = []
@@ -155,29 +154,6 @@ def connecting():
         sitting_cat(draw, centre(SEAT) - 6, FLOOR, lick_at(n / (2 * FPS)), 1.0)
         frames.append(image)
     return frames
-
-
-def online():
-    """It goes on from connecting: the cat stops licking, gets up, stretches and walks off to the right."""
-    total = 5 * FPS
-    x0 = centre(SEAT) - 6
-    frames = []
-    for n in range(total):
-        image = night()
-        draw = ImageDraw.Draw(image)
-        if n < 6:  # the last lick ends, the head comes up
-            sitting_cat(draw, x0, FLOOR, max(0.0, 0.6 - n * 0.12))
-        elif n < 34:  # it stands and stretches, down and up again
-            u = (n - 6) / 28
-            standing_cat(draw, x0, FLOOR, scale=1.0, stretch=math.sin(math.pi * u) ** 1.5, walking=False)
-        else:  # and walks away, faster and faster
-            u = (n - 34) / (total - 34)
-            standing_cat(draw, x0 + (STRIP - x0 + 120) * u ** 1.3, FLOOR, step=(n - 34) * 0.9, scale=1.0)
-        frames.append(image)
-    return frames
-
-
-YARNS = [(CREAM, (210, 186, 150)), (AMBER, (205, 140, 40)), (PINK, (200, 110, 130)), ((170, 160, 210), (125, 115, 170))]
 
 
 def yarn(draw, cx, cy, r, colors, turn):
@@ -192,6 +168,9 @@ def yarn(draw, cx, cy, r, colors, turn):
         draw.line((x0 - math.cos(a) * span, y0 - math.sin(a) * span, x0 + math.cos(a) * span, y0 + math.sin(a) * span),
                   fill=band, width=max(2, round(r * 0.12)))
     draw.line((cx + r * 0.7, cy + r * 0.7, cx + r * 1.2, cy + r * 1.05, cx + r * 1.5, cy + r * 0.95), fill=main, width=max(2, round(r * 0.1)), joint="curve")
+
+
+YARNS = [(CREAM, (210, 186, 150)), (AMBER, (205, 140, 40)), (PINK, (200, 110, 130)), ((170, 160, 210), (125, 115, 170))]
 
 
 def countdown_end():
@@ -225,7 +204,7 @@ def countdown_end():
 
 def animations():
     """{role: frames of the whole strip}, at FPS."""
-    return {"boot": boot(), "connecting": connecting(), "online": online(), "countdown_end": countdown_end()}
+    return {"boot": boot(), "screensaver": screensaver(), "countdown_end": countdown_end()}
 
 
 def face():

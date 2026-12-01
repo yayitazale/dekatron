@@ -19,30 +19,35 @@ class CheckBinTest(unittest.TestCase):
         self.assertEqual((answer["type"], answer["problems"], answer["warnings"]), (kind, list(problems), list(warnings)), name)
 
     def test_good_files_pass_and_say_what_they_are(self):
-        self.expect("good-face", "face")
         self.expect("good-theme", "theme")
         self.expect("good-theme-gallery", "theme")
-        self.expect("backup", "backup")
+        self.expect("built-theme", "theme")
         self.expect("firmware", "firmware")
 
-    def test_the_type_comes_from_the_content(self):
-        self.expect("backup-two-faces", "backup")
-        self.expect("face-without-info", "face", warnings=["info-author", "info-license"])
-
-    def test_pictures_the_clock_cannot_read_are_refused(self):
-        self.expect("face-progressive", "face", ["jpeg-not-baseline"])
-        self.expect("face-wrong-size", "face", ["jpeg-size"])
-        self.expect("face-not-jpeg", "face", ["jpeg-invalid"])
-        self.expect("face-444", "face", warnings=["jpeg-subsampling"])
-
-    def test_a_theme_has_its_four_animations_and_valid_scenes(self):
+    def test_a_theme_has_one_entry_one_face_and_its_three_animations(self):
+        self.expect("theme-no-entry", "theme", ["theme-entry"])
+        self.expect("theme-no-face", "theme", ["theme-face"])
+        self.expect("theme-two-faces", "theme", ["theme-face", "face-images"])
         self.expect("theme-missing-clip", "theme", ["theme-missing-clip"])
         self.expect("theme-extra-clip", "theme", ["theme-extra-clip"])
-        self.expect("theme-bad-patch", "theme", ["scene-invalid"] * 4)
+        self.expect("theme-bad-patch", "theme", ["scene-invalid"] * 3)
         self.expect("theme-good-patch", "theme")
 
-    def test_the_gallery_asks_for_author_and_license(self):
-        self.expect("face-another-license", "face", ["gallery-license"])
+    def test_a_store_without_a_theme_is_refused(self):
+        answer = self.answers["clip-bad-fps"]
+        self.assertIn("clip-shape", answer["problems"])
+        self.assertIn("theme-entry", answer["problems"])
+
+    def test_digits_the_clock_cannot_read_are_refused(self):
+        self.expect("face-progressive", "theme", ["jpeg-not-baseline"])
+        self.expect("face-wrong-size", "theme", ["jpeg-size"])
+        self.expect("face-not-jpeg", "theme", ["jpeg-invalid"])
+        self.expect("face-444", "theme", warnings=["jpeg-subsampling"])
+
+    def test_the_information_and_what_the_gallery_asks(self):
+        self.expect("theme-without-info", "theme", warnings=["info-author", "info-license"])
+        self.expect("theme-bad-info", "theme", warnings=["info-invalid", "info-author", "info-license"])
+        self.expect("theme-another-license", "theme", ["gallery-license"])
         self.expect("theme-no-info", "theme", ["gallery-author", "gallery-license"], ["info-author", "info-license"])
 
     def test_damaged_files_say_why(self):

@@ -7,15 +7,6 @@ mqtt:
   topic_prefix: elekstube/${name}
   discovery: true
   on_json_message:
-    - topic: elekstube/${name}/animation/play
-      then:
-        - lambda: |-
-            id(tubes).play_request(x["type"] | "effect", x["name"] | "", x["tubes"] | "all", x["duration"] | 10,
-                                   x["priority"] | 2, x["color"] | "", x["loop"] | 0);
     - topic: elekstube/${name}/store/download
       then:
         - lambda: id(tubes).download_store(x["url"] | "");
-  on_message:
-    topic: elekstube/${name}/animation/stop
-    then:
-      - lambda: id(tubes).stop_animation();

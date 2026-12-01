@@ -154,7 +154,7 @@ def boot():
     return frames
 
 
-def connecting():
+def screensaver():
     frames = []
     total = 6 * FPS
     for n in range(total):
@@ -162,20 +162,6 @@ def connecting():
         car_x = -230 + (STRIP + 260) * t  # crosses the six tubes once per loop
         # The grid goes round in exactly 15 frames, so the same pieces come back and are stored once.
         frames.append(scene(offset=(n % 15) / 15, car_x=car_x))
-    return frames
-
-
-def online():
-    frames = []
-    total = 4 * FPS
-    for n in range(total):
-        t = n / total
-        car_x = 560 + (STRIP + 200) * t ** 2.2  # off it goes, faster and faster
-        # The grid flashes white for a moment, then the car is off.
-        image = scene(offset=(n % 15) / 15, car_x=car_x, lit=1.0)
-        if n < 6 and n % 2 == 0:
-            road(ImageDraw.Draw(image), (n % 15) / 15, lit=1.0, color=WHITE)
-        frames.append(image)
     return frames
 
 
@@ -222,7 +208,7 @@ def countdown_end():
 
 def animations():
     """{role: frames of the whole strip}, at FPS."""
-    return {"boot": boot(), "connecting": connecting(), "online": online(), "countdown_end": countdown_end()}
+    return {"boot": boot(), "screensaver": screensaver(), "countdown_end": countdown_end()}
 
 
 def face_background():

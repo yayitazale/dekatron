@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Joseba Egia and Dekatron contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The store of the clock, as tools/make_clips.py writes it and components/elekstube_ips/store.cpp reads it.
-// Everything is little endian: a header, one entry per face or clip, the tables of images, and the images.
+// It holds one theme: its entry, its face and its animations. Everything is little endian: a header, one entry
+// for each of those, the tables of images, and the images.
 const DekatronStore = (() => {
   const MAGIC = [0x45, 0x4b, 0x53, 0x54]; // EKST
-  const VERSION = 2;
+  const VERSION = 3;
   const HEADER_BYTES = 20;
   const ENTRY_BYTES = 32;
   const NAME_BYTES = 16;
@@ -12,9 +13,8 @@ const DekatronStore = (() => {
   const KIND_CLIP = 0;
   const KIND_FACE = 1;
   const KIND_THEME = 2;
-  const MAX_FACES = 4; // besides the one built into the firmware
   const FACE_IMAGES = 10;
-  const FACE_INFO_IMAGES = 11; // a face may have an eleventh image: its information as JSON
+  const THEME_ROLES = ["boot", "screensaver", "countdown_end"];
   const SCENE = 0; // images per frame of a scene
 
   const CRC_TABLE = (() => {
@@ -96,8 +96,8 @@ const DekatronStore = (() => {
   // `capacity` is the most it may take.
   function build(entries, capacity = Infinity) {
     if (!entries.length) throw new Error("nothing to store");
-    if (entries.length > 255) throw new Error("at most 255 faces and clips");
-    if (entries.filter((entry) => entry.kind === KIND_FACE).length > MAX_FACES) throw new Error(`a store holds at most ${MAX_FACES} faces`);
+    if (entries.length > 255) throw new Error("at most 255 entries");
+    if (entries.filter((entry) => entry.kind === KIND_FACE).length > 1) throw new Error("a theme has one face");
     if (entries.filter((entry) => entry.kind === KIND_THEME).length > 1) throw new Error("a store holds one theme");
     for (const [index, entry] of entries.entries()) {
       const encoded = new TextEncoder().encode(entry.name);
@@ -163,22 +163,10 @@ const DekatronStore = (() => {
     return out;
   }
 
-  // A clock face is ten images, one per digit, stored like a clip with one frame. With `info`, such as the
-  // author and license, it has an eleventh image that holds them as JSON.
-  function face(name, digitImages, info) {
+  // The face of a theme is ten images, one per digit, stored like a clip with one frame.
+  function face(name, digitImages) {
     if (digitImages.length !== FACE_IMAGES) throw new Error("a face needs ten images");
-    const images = [...digitImages];
-    if (info && Object.keys(info).length) {
-      const bytes = new TextEncoder().encode(JSON.stringify(info));
-      if (bytes.length > 512) throw new Error("the data of a face is too long");
-      images.push(bytes);
-    }
-    return { name, kind: KIND_FACE, frames: 1, fps: 1, imagesPerFrame: images.length, sceneBlobs: 0, images };
-  }
-
-  function faceInfo(entry) {
-    if (entry.imagesPerFrame !== FACE_INFO_IMAGES) return {};
-    return themeInfo({ images: [entry.images[FACE_IMAGES]] });
+    return { name, kind: KIND_FACE, frames: 1, fps: 1, imagesPerFrame: FACE_IMAGES, sceneBlobs: 0, images: [...digitImages] };
   }
 
   // A theme is its name and a little data, such as its author and license, kept as JSON in its one image.
@@ -196,6 +184,16 @@ const DekatronStore = (() => {
     }
   }
 
+  // A whole theme, ready for the clock, as build_theme of tools/make_clips.py writes it: its name and info, the ten
+  // digit images of its face, and {role: clip entry} with every animation of THEME_ROLES and no other.
+  function buildTheme(name, info, digitImages, clips, capacity = Infinity) {
+    const missing = THEME_ROLES.filter((role) => !clips[role]);
+    if (missing.length) throw new Error(`the theme has no ${missing.join(", ")}`);
+    const extra = Object.keys(clips).filter((role) => !THEME_ROLES.includes(role));
+    if (extra.length) throw new Error(`not part of a theme: ${extra.join(", ")}`);
+    const animations = THEME_ROLES.map((role) => ({ ...clips[role], name: role, kind: KIND_CLIP }));
+    return build([theme(name, info), face(name, digitImages), ...animations], capacity);
+  }
 
   // ---- Checking a file for the clock, with the rules of the clock. The same rules, in the same order and
   // with the same words for each one, as tools/check_bin.py: a test compares them.
@@ -203,8 +201,6 @@ const DekatronStore = (() => {
   const TUBE_WIDTH = 135;
   const TUBE_HEIGHT = 240;
   const LED_FRAME_BYTES = 18;
-  const THEME_ROLES = ["boot", "connecting", "online", "countdown_end"];
-  const THEME_BYTES = 800 * 1024; // what a theme may take of the store
   const REGION_BYTES = 0x120000; // what the store of the clock holds
   const APP_BYTES = 0x160000; // the partition of the app
   const GALLERY_LICENSE = "CC-BY-SA-4.0";
@@ -246,17 +242,8 @@ const DekatronStore = (() => {
     return "damaged JPEG: it has no size";
   }
 
-  function classify(entries) {
-    const faces = entries.filter((e) => e.kind === KIND_FACE);
-    const themes = entries.filter((e) => e.kind === KIND_THEME);
-    const clips = entries.filter((e) => e.kind === KIND_CLIP);
-    if (faces.length === 1 && !themes.length && !clips.length) return "face";
-    if (themes.length === 1 && !faces.length) return "theme";
-    return "backup";
-  }
-
   // Checks the bytes of a file for the clock. Gives {type, name, info, problems, warnings, ok}, where type is
-  // "theme", "face", "backup" or "firmware", and each problem or warning is {rule, message}.
+  // "theme" or "firmware", and each problem or warning is {rule, message}.
   function checkBin(buffer, { gallery = false } = {}) {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     const report = { type: "unknown", name: "", info: {}, problems: [], warnings: [] };
@@ -287,14 +274,13 @@ const DekatronStore = (() => {
     const faces = entries.filter((e) => e.kind === KIND_FACE);
     const themes = entries.filter((e) => e.kind === KIND_THEME);
     const clips = entries.filter((e) => e.kind === KIND_CLIP);
-    report.type = classify(entries);
+    const roles = THEME_ROLES.join(", ");
+    report.type = "theme";
 
-    if (faces.length > MAX_FACES) problem("too-many-faces", `It has ${faces.length} faces and the store holds ${MAX_FACES} besides the one in the firmware.`);
-    if (themes.length > 1) problem("several-themes", "It has more than one theme and the store holds one.");
-    for (const kind of [KIND_FACE, KIND_CLIP]) {
-      const names = entries.filter((e) => e.kind === kind).map((e) => e.name);
-      if (new Set(names).size !== names.length) problem("duplicate-name", "Two faces or two clips have the same name. Names must be unique.");
-    }
+    if (themes.length !== 1) problem("theme-entry", `It has ${themes.length} theme entries and a theme has exactly one, with its name and information.`);
+    if (faces.length !== 1) problem("theme-face", `It has ${faces.length} faces and a theme has exactly one, the ten digits of the clock.`);
+    const names = clips.map((clip) => clip.name);
+    if (new Set(names).size !== names.length) problem("duplicate-name", "Two animations have the same name. Names must be unique.");
     for (const entry of entries) {
       const length = new TextEncoder().encode(entry.name).length;
       if (length < 1 || length >= NAME_BYTES) problem("bad-name", `${JSON.stringify(entry.name)}: a name takes 1 to ${NAME_BYTES - 1} bytes.`);
@@ -356,13 +342,11 @@ const DekatronStore = (() => {
     };
 
     for (const face of faces) {
-      if (face.frames !== 1 || (face.imagesPerFrame !== FACE_IMAGES && face.imagesPerFrame !== FACE_INFO_IMAGES)) {
-        problem("face-images", `${face.name}: a face is ten images, one per digit, and may have an eleventh with its information.`);
+      if (face.frames !== 1 || face.imagesPerFrame !== FACE_IMAGES) {
+        problem("face-images", `${face.name}: a face is ten images, one per digit.`);
         continue;
       }
-      checkJpegs(face, face.images.slice(0, FACE_IMAGES));
-      const info = face.imagesPerFrame === FACE_INFO_IMAGES ? readInfo(face, face.name) : {};
-      if (faces.length === 1 && report.type === "face") [report.name, report.info] = [face.name, info];
+      checkJpegs(face, face.images);
     }
 
     for (const clip of clips) {
@@ -372,25 +356,17 @@ const DekatronStore = (() => {
       else problem("clip-shape", `${clip.name}: a frame is one image for every tube or one for each of the six, and this one has ${clip.imagesPerFrame}.`);
     }
 
-    if (report.type === "theme" && themes.length === 1) {
-      const theme = themes[0];
-      report.name = theme.name;
-      report.info = readInfo(theme, theme.name);
-      const names = clips.map((clip) => clip.name);
-      for (const role of THEME_ROLES) {
-        if (!names.includes(role)) problem("theme-missing-clip", `The theme has no animation named ${role}. A theme has exactly boot, connecting, online and countdown_end.`);
-      }
-      for (const extra of [...new Set(names.filter((n) => !THEME_ROLES.includes(n)))].sort()) {
-        problem("theme-extra-clip", `The animation ${extra} is not part of a theme, which has only boot, connecting, online and countdown_end.`);
-      }
-      const unique = new Map();
-      for (const entry of [theme, ...clips]) for (const image of entry.images) unique.set(`${image.byteOffset}:${image.length}`, image.length);
-      const used = [...unique.values()].reduce((sum, size) => sum + size, 0);
-      if (used > THEME_BYTES) problem("theme-size", `The theme takes ${used} bytes and the limit is ${THEME_BYTES}. Use fewer frames, a lower frame rate or fewer colors.`);
+    for (const role of THEME_ROLES) {
+      if (!names.includes(role)) problem("theme-missing-clip", `The theme has no animation named ${role}. A theme has exactly ${roles}.`);
     }
-    if (bytes.length > REGION_BYTES) problem("store-size", `The file takes ${bytes.length} bytes and the store of the clock holds ${REGION_BYTES}.`);
+    for (const extra of [...new Set(names.filter((n) => !THEME_ROLES.includes(n)))].sort()) {
+      problem("theme-extra-clip", `The animation ${extra} is not part of a theme, which has only ${roles}.`);
+    }
+    if (bytes.length > REGION_BYTES) problem("store-size", `The file takes ${bytes.length} bytes and the store of the clock holds ${REGION_BYTES}. Use fewer frames, a lower frame rate or fewer colors.`);
 
-    if (report.type === "theme" || report.type === "face") {
+    if (themes.length) {
+      report.name = themes[0].name;
+      report.info = readInfo(themes[0], themes[0].name);
       if (!report.info.author) warn("info-author", "No author in its information.");
       if (!report.info.license) warn("info-license", "No license in its information.");
       if (gallery) {
@@ -401,14 +377,14 @@ const DekatronStore = (() => {
     return done();
   }
 
-  // What a file is, by what is inside it: "theme", "face", "backup" or "firmware". Throws if it is none.
+  // What a file is, by what is inside it: "theme" or "firmware". Throws if it is none.
   function kindOf(buffer) {
     const report = checkBin(buffer);
     if (report.type === "unknown") throw new Error(report.problems[0].message);
     return report.type;
   }
 
-  const api = { parse, build, face, faceInfo, theme, themeInfo, checkBin, kindOf, jpegInfo, crc32, KIND_CLIP, KIND_FACE, KIND_THEME, MAX_FACES, FACE_IMAGES, FACE_INFO_IMAGES, SCENE, NAME_BYTES };
+  const api = { parse, build, face, theme, themeInfo, buildTheme, checkBin, kindOf, jpegInfo, crc32, KIND_CLIP, KIND_FACE, KIND_THEME, FACE_IMAGES, THEME_ROLES, SCENE, NAME_BYTES };
   if (typeof module !== "undefined") module.exports = api;
   return api;
 })();

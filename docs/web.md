@@ -4,26 +4,24 @@ Open `http://<clock>/` in a browser, on a phone or a computer on the same networ
 
 It is in English, light or dark following your device, and made for a phone first. It has three tabs.
 
-- **Clock:** the controls of the clock: displays (on and brightness), lights (on, color, brightness, effect), the display (12 or 24 hours, zero before the hour, digit change, night mode), the face that is shown, a countdown and a few effects.
-- **Files:** upload a file, see what is on the clock, and keep a backup.
+- **Clock:** the theme and its digits, and the controls of the clock: displays (on and brightness), lights (on, color, brightness, effect), the display (12 or 24 hours, zero before the hour, digit change, night mode) and a countdown.
+- **Files:** upload a theme or a firmware, see the theme of the clock, and keep a copy of it.
 - **Settings:** timezone, a password, the firmware and its updates, and a few details of the clock.
 
 ## Files
 
-The page takes `.bin` files of four kinds, as described in [format.md](format.md), and tells which one a file is by what is inside it, not by its name:
+The page takes `.bin` files of two kinds, as described in [format.md](format.md), and tells which one a file is by what is inside it, not by its name:
 
 | File | What the clock does |
 |---|---|
-| Theme | Replaces the theme. The faces stay |
-| Face | Adds it in a free slot, or replaces one you choose |
-| Backup | Replaces everything: the faces and the theme |
+| Theme | Replaces the theme: its digits and its animations |
 | Firmware | Updates the clock. Needs a password |
 
-Choose the file, or drop it on the card. The page checks it with the rules of the clock (`checkBin` in `web/store.js`, the same as `tools/check_bin.py`) and shows what it is, who made it, its license and anything wrong with it, **before anything changes**. Every dialog has **Download a backup first**. A file that is not valid only offers Close.
+Choose the file, or drop it on the card. The page checks it with the rules of the clock (`checkBin` in `web/store.js`, the same as `tools/check_bin.py`) and shows what it is, who made it, its license and anything wrong with it, **before anything changes**. The dialog of a theme has **Download the current one first**. A file that is not valid only offers Close.
 
-A theme or a face goes up as a new store: the page reads the store of the clock, makes the change in it, and sends the whole of it back, which takes about ten seconds. The faces can be removed one by one with the cross. The backup is the store as the clock has it, and uploading it brings it back.
+A theme goes up as the new store of the clock, which takes about ten seconds. **Download theme** saves the theme the clock has, and uploading that file brings it back.
 
-Themes and faces are made on the site of the project, in the browser, and come out as a file to upload here. A page on the site is served over HTTPS and cannot send anything to the clock, which speaks plain HTTP, so the way is always: make the file there, upload it here. The Files tab has links to the gallery and the creator, and [making-bins.md](making-bins.md) has the same by command line or with an AI assistant.
+Themes are made on the site of the project, in the browser, and come out as a file to upload here. A page on the site is served over HTTPS and cannot send anything to the clock, which speaks plain HTTP, so the way is always: make the file there, upload it here. The Files tab has links to the gallery and the creator, and [making-bins.md](making-bins.md) has the same by command line or with an AI assistant.
 
 ## Updates
 
@@ -50,11 +48,11 @@ Open <http://127.0.0.1:8000/>. The page is rebuilt on every load, and the calls 
 python tools/build_web.py                          # after a change, before building the firmware
 python -m unittest discover -s tests               # the tools and the page build
 node --test "tests/*.test.js"                      # the libraries of the page against the Python ones
-python tools/check_api.py elekstube.local store.bin  # the API, against a real clock
+python tools/check_api.py elekstube.local space.theme.bin  # the API, against a real clock
 ```
 
 `web/store.js` writes the same bytes as `tools/make_clips.py`, and a test compares them.
 
 ## The creator
 
-The creator of themes and faces is a page of its own, `docs/public/creator/index.html`, which the static site of the project serves as it is. `python tools/build_site.py` builds it from `site/creator.template.html`, `site/creator-page.js` and the libraries `web/store.js`, `site/scene.js` and `site/creator.js`. The encoder in `site/scene.js` is tested byte for byte against `tools/make_scenes.py` in `tests/scene.test.js`.
+The creator of themes is a page of its own, `docs/public/creator/index.html`, which the static site of the project serves as it is. `python tools/build_site.py` builds it from `site/creator.template.html`, `site/creator-page.js` and the libraries `web/store.js`, `site/scene.js` and `site/creator.js`. The encoder in `site/scene.js` is tested byte for byte against `tools/make_scenes.py` in `tests/scene.test.js`.

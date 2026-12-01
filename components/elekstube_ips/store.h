@@ -14,7 +14,7 @@ namespace esphome {
 namespace elekstube_ips {
 
 // The store is one file in the data partition, in the format written by tools/make_clips.py. It
-// holds the clock faces and the clips. The header goes last when writing, so a store that is cut
+// holds one theme: its entry, its face and its animations. The header goes last when writing, so a store that is cut
 // short or damaged never validates.
 
 // A scene stores what changes between frames instead of whole images, see tools/make_scenes.py.
@@ -23,15 +23,11 @@ static constexpr uint8_t SCENE_IMAGES = 0;
 static constexpr uint32_t SCENE_PALETTE_BYTES = 512;
 // A track of lights has the six LEDs, three bytes each, for every frame. It is the last image of the table.
 static constexpr uint32_t LED_FRAME_BYTES = 18;
-// A clock face is ten JPEG images, one per digit, and may have an eleventh: its author and license as JSON.
+// The face of a theme is ten JPEG images, one per digit.
 static constexpr uint8_t FACE_IMAGES = 10;
-static constexpr uint8_t FACE_INFO_IMAGES = 11;
 
 // A theme entry holds the name of the theme and, as JSON in its one image, its author and license.
 enum class EntryKind : uint8_t { CLIP = 0, FACE = 1, THEME = 2 };
-
-// The store holds this many faces besides the one built into the firmware.
-static constexpr uint8_t MAX_STORE_FACES = 4;
 
 struct ClipInfo {
   uint32_t frames;

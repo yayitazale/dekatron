@@ -23,17 +23,20 @@ for (const [name, expected] of Object.entries(cases)) {
   });
 }
 
-test("kindOf tells a face, a theme, a backup and a firmware, and refuses anything else", () => {
+test("kindOf tells a theme and a firmware, and refuses anything else", () => {
   const kind = (name) => store.kindOf(Buffer.from(cases[name].hex, "hex"));
-  assert.deepStrictEqual(["good-face", "good-theme", "backup", "firmware"].map(kind), ["face", "theme", "backup", "firmware"]);
+  assert.deepStrictEqual(["good-theme", "firmware"].map(kind), ["theme", "firmware"]);
   assert.throws(() => kind("not-a-store"));
 });
 
-test("a face keeps its information, and a face without one has none", () => {
-  const digits = Array.from({ length: 10 }, (_, d) => new Uint8Array([d, 1]));
-  const withInfo = store.face("Neon", digits, { author: "A", license: "CC-BY-SA-4.0" });
-  assert.strictEqual(withInfo.imagesPerFrame, 11);
-  const [read] = store.parse(store.build([withInfo])).entries;
-  assert.deepStrictEqual(store.faceInfo(read), { author: "A", license: "CC-BY-SA-4.0" });
-  assert.deepStrictEqual(store.faceInfo(store.face("Plain", digits)), {});
+test("buildTheme writes the same bytes as build_theme in Python", () => {
+  const original = Buffer.from(cases["built-theme"].hex, "hex");
+  const { entries } = store.parse(original);
+  const theme = entries.find((entry) => entry.kind === store.KIND_THEME);
+  const face = entries.find((entry) => entry.kind === store.KIND_FACE);
+  const clips = Object.fromEntries(entries.filter((entry) => entry.kind === store.KIND_CLIP).map((entry) => [entry.name, entry]));
+  const rebuilt = store.buildTheme(theme.name, store.themeInfo(theme), face.images, clips);
+  assert.strictEqual(Buffer.compare(original, Buffer.from(rebuilt)), 0);
+  assert.throws(() => store.buildTheme("T", {}, face.images, { boot: clips.boot }), /no screensaver, countdown_end/);
+  assert.throws(() => store.buildTheme("T", {}, face.images, { ...clips, other: clips.boot }), /not part of a theme: other/);
 });

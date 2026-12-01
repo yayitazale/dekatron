@@ -5,5 +5,7 @@
   "description": "The sea in a few lines: a sun that sets, swells that roll across the tubes, a surfer on a wave, and a wave that breaks into foam",
   "fps": 15,
   "builder": "draw.py",
-  "face": {"name": "Surf", "description": "Righteous in sunset orange over a line of swell"}
+  "face": {
+    "description": "Righteous in sunset orange over a line of swell"
+  }
 }

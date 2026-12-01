@@ -101,7 +101,7 @@ def boot():
     return frames
 
 
-def connecting():
+def screensaver():
     """The loading indicator: one shape that morphs and turns in a circle, on the six tubes at once."""
     frames = []
     total = 4 * FPS  # one turn of the loop, which comes back to where it started
@@ -114,32 +114,6 @@ def connecting():
             cx, cy = centre(tube), HEIGHT / 2
             draw.ellipse((cx - 50, cy - 50, cx + 50, cy + 50), fill=PRIMARY_CONTAINER)
             draw.polygon(outline(cx, cy, 31, lobes, depth, turn=2 * math.pi * phase), fill=PRIMARY)
-        frames.append(image)
-    return frames
-
-
-def online():
-    """A scalloped badge pops up on every tube with a bounce, and a check is drawn in it."""
-    frames = []
-    total = 3 * FPS
-    for n in range(total):
-        t = n / total
-        image = Image.new("RGB", (STRIP, HEIGHT), SURFACE)
-        draw = ImageDraw.Draw(image)
-        size = 48 * spring(t / 0.45)
-        stroke = min(1, max(0, (t - 0.3) / 0.35))
-        for tube in range(6):
-            cx, cy = centre(tube), HEIGHT / 2
-            if size > 1:
-                draw.polygon(outline(cx, cy, size, 12, 0.06, turn=t), fill=SUCCESS)
-            if stroke > 0:
-                a, b, c = (cx - 23, cy + 2), (cx - 7, cy + 18), (cx + 25, cy - 17)
-                first = min(1, stroke * 2.5)
-                points = [a, (a[0] + (b[0] - a[0]) * first, a[1] + (b[1] - a[1]) * first)]
-                if stroke > 0.4:
-                    second = (stroke - 0.4) / 0.6
-                    points.append((b[0] + (c[0] - b[0]) * second, b[1] + (c[1] - b[1]) * second))
-                draw.line(points, fill=ON_SUCCESS, width=13, joint="curve")
         frames.append(image)
     return frames
 
@@ -181,7 +155,7 @@ def countdown_end():
 
 def animations():
     """{role: frames of the whole strip}, at FPS."""
-    return {"boot": boot(), "connecting": connecting(), "online": online(), "countdown_end": countdown_end()}
+    return {"boot": boot(), "screensaver": screensaver(), "countdown_end": countdown_end()}
 
 
 def face():

@@ -8,10 +8,10 @@
 namespace esphome {
 namespace elekstube_ips {
 
+// What the clock can play over the time. The looks belong to the theme, as its clips; the sweep while the clock
+// connects and the pulse that confirms an action are the same for every theme.
 enum class Effect : uint8_t {
   NONE = 0,
-  MATRIX,
-  GLITCH,
   SWEEP,
   PULSE,
   COUNTDOWN,
@@ -50,14 +50,10 @@ struct AnimationRequest {
   uint8_t clip_index{0};
 };
 
-Effect effect_from_name(const char *name);
-Effect effect_from_index(size_t index);
 const char *effect_name(Effect effect);
-Rgb effect_default_color(Effect effect);
 
+// Reads a color written as #rrggbb.
 bool parse_color(const char *text, Rgb *color);
-// Accepts "all" or the tube numbers as digits, from "1" (seconds units) to "6" (hours tens).
-bool parse_tubes(const char *text, uint8_t *mask);
 
 inline bool priority_allows(uint8_t incoming, uint8_t active) { return incoming <= active; }
 

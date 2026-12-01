@@ -386,8 +386,9 @@ def cmd_catalog(args):
         if profile in versions.get("firmware", {}):
             print(f"Profile: {profile}")
     for theme in themes:
+        face = f", digits {args.site}themes/{theme['face_preview']}" if theme.get("face_preview") else ""
         print(f"Theme: {theme['id']} - {theme['name']} by {theme['author']}, {theme['license']}: {theme['description']}. "
-              f"Preview {args.site}themes/{theme['preview']}")
+              f"Preview {args.site}themes/{theme['preview']}{face}")
 
 
 def cmd_flash(args):

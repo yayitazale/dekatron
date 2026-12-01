@@ -2,5 +2,8 @@
   "builder": "make_scenes",
   "author": "Dekatron",
   "license": "CC-BY-SA-4.0",
-  "face": {"name": "Space", "builder": "face.py", "description": "Orbitron in white among the stars"}
+  "face": {
+    "builder": "face.py",
+    "description": "Orbitron in white among the stars"
+  }
 }

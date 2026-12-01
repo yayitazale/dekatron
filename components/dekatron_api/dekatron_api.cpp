@@ -76,17 +76,6 @@ bool same_bytes(const uint8_t *first, const uint8_t *second, size_t length) {
   return difference == 0;
 }
 
-const char *layout_name(uint8_t images_per_frame) {
-  switch (images_per_frame) {
-    case elekstube_ips::SCENE_IMAGES:
-      return "scene";
-    case 1:
-      return "common";
-    default:
-      return "per-tube";
-  }
-}
-
 }  // namespace
 
 void DekatronApi::setup() {
@@ -115,7 +104,7 @@ DekatronApi::Route DekatronApi::route_(AsyncWebServerRequest *request) const {
     if (strcmp(path, "store") == 0) return Route::STORE_GET;
   } else {
     if (strcmp(path, "store") == 0) return Route::STORE_POST;
-    if (strcmp(path, "play") == 0) return Route::PLAY;
+    if (strcmp(path, "countdown") == 0) return Route::COUNTDOWN;
     if (strcmp(path, "stop") == 0) return Route::STOP;
     if (strcmp(path, "settings") == 0) return Route::SETTINGS;
     if (strcmp(path, "password") == 0) return Route::PASSWORD;
@@ -309,8 +298,8 @@ void DekatronApi::handleRequest(AsyncWebServerRequest *request) {
     case Route::STORE_POST:
       this->finish_store_(request);
       break;
-    case Route::PLAY:
-      this->play_(request);
+    case Route::COUNTDOWN:
+      this->start_countdown_(request);
       break;
     case Route::STOP:
       this->tubes_->stop_animation();
@@ -355,7 +344,6 @@ void DekatronApi::send_info_(AsyncWebServerRequest *request) {
 void DekatronApi::send_state_(AsyncWebServerRequest *request) {
   auto &store = this->tubes_->store();
   const auto &settings = this->tubes_->settings().data();
-  char name[Store::NAME_BYTES + 1];
 
   std::string json = "{\"name\":";
   append_json_string(json, App.get_name().c_str());
@@ -384,8 +372,6 @@ void DekatronApi::send_state_(AsyncWebServerRequest *request) {
   json += settings.boot_animation ? "true" : "false";
   json += ",\"password\":";
   json += settings.password_set ? "true" : "false";
-  json += ",\"face\":";
-  append_json_string(json, (this->tubes_->face_name(this->tubes_->current_face(), name), name));
   json += "},\"store\":{\"status\":";
   append_json_string(json, store.state().c_str());
   json += ",\"ready\":";
@@ -399,33 +385,7 @@ void DekatronApi::send_state_(AsyncWebServerRequest *request) {
   store.theme_name(theme);
   json += ",\"theme\":";
   append_json_string(json, theme);
-  json += "},\"faces\":[";
-  for (uint8_t face = 0; face < this->tubes_->face_count(); face++) {
-    this->tubes_->face_name(face, name);
-    json += face == 0 ? "" : ",";
-    append_json_string(json, name);
-  }
-  json += "],\"clips\":[";
-  bool first = true;
-  uint8_t entry;
-  for (uint8_t nth = 0; store.nth(EntryKind::CLIP, nth, &entry); nth++) {
-    const auto info = store.info(entry);
-    store.name(entry, name);
-    json += first ? "" : ",";
-    first = false;
-    json += "{\"name\":";
-    append_json_string(json, name);
-    json += ",\"frames\":";
-    append_number(json, static_cast<long>(info.frames));
-    json += ",\"fps\":";
-    append_number(json, static_cast<long>(info.fps));
-    json += ",\"layout\":\"";
-    json += layout_name(info.images_per_frame);
-    json += "\",\"leds\":";
-    json += info.leds ? "true" : "false";
-    json += "}";
-  }
-  json += "]";
+  json += "}";
   this->append_controls_(json);
   json += "}";
   this->reply_(request, 200, json);
@@ -472,18 +432,16 @@ void DekatronApi::finish_store_(AsyncWebServerRequest *request) {
   }
 }
 
-void DekatronApi::play_(AsyncWebServerRequest *request) {
-  bool played = false;
+void DekatronApi::start_countdown_(AsyncWebServerRequest *request) {
+  bool started = false;
   const bool valid = json::parse_json(this->body_, [&](JsonObject root) {
-    played = this->tubes_->play_request(root["type"] | "effect", root["name"] | "", root["tubes"] | "all",
-                                        root["duration"] | 10, root["priority"] | 2, root["color"] | "",
-                                        root["loop"] | 0);
+    started = this->tubes_->start_countdown(root["seconds"] | 0);
     return true;
   });
   if (!valid) {
     this->error_(request, 400, "the body is not JSON");
-  } else if (!played) {
-    this->error_(request, 422, "the clock did not accept it, see its log");
+  } else if (!started) {
+    this->error_(request, 422, "the clock did not take it: give 1 to 3600 seconds");
   } else {
     this->reply_(request, 200, "{\"ok\":true}");
   }
@@ -493,7 +451,6 @@ void DekatronApi::change_settings_(AsyncWebServerRequest *request) {
   auto &settings = this->tubes_->settings();
   auto data = settings.data();  // changed as a copy, so a rejected request leaves nothing half done
   std::string problem;
-  int face_to_select = -1;
   const bool valid = json::parse_json(this->body_, [&](JsonObject root) {
     JsonVariant timezone = root["timezone"];
     if (timezone.is<const char *>()) {
@@ -511,21 +468,6 @@ void DekatronApi::change_settings_(AsyncWebServerRequest *request) {
     if (boot.is<bool>()) {
       data.boot_animation = boot.as<bool>() ? 1 : 0;
     }
-    JsonVariant face = root["face"];
-    if (face.is<const char *>()) {
-      char name[Store::NAME_BYTES + 1];
-      bool found = false;
-      for (uint8_t candidate = 0; candidate < this->tubes_->face_count() && !found; candidate++) {
-        this->tubes_->face_name(candidate, name);
-        if (strcmp(name, face.as<const char *>()) == 0) {
-          face_to_select = candidate;
-          found = true;
-        }
-      }
-      if (!found) {
-        problem = "there is no face with that name";
-      }
-    }
     return true;
   });
   if (!valid) {
@@ -537,9 +479,6 @@ void DekatronApi::change_settings_(AsyncWebServerRequest *request) {
     return;
   }
   settings.data() = data;
-  if (face_to_select >= 0) {
-    this->tubes_->select_face(static_cast<uint8_t>(face_to_select));
-  }
   settings.apply_timezone();
   this->tubes_->set_boot_animation(data.boot_animation != 0);
   const bool saved = settings.save();
@@ -702,7 +641,7 @@ void DekatronApi::change_controls_(AsyncWebServerRequest *request) {
   };
   const bool valid = json::parse_json(this->body_, [&](JsonObject root) {
     flag(root["displays"], "displays", &change->displays);
-    number(root["brightness"], 5, 100, "brightness", &change->brightness);
+    number(root["brightness"], 10, 100, "brightness", &change->brightness);
     flag(root["hour24"], "hour24", &change->hour24);
     flag(root["leading_zero"], "leading_zero", &change->leading_zero);
     JsonObject night = root["night"];

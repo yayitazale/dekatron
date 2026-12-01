@@ -4,9 +4,8 @@
 
 Usage: python tools/check_bin.py FILE [FILE ...] [--gallery]
 
-It takes a theme (*.theme.bin), a clock face (*.face.bin), a backup of the store (a store with
-anything else in it) or a firmware (*.ota.bin), and tells which one it is by what is inside, not by the
-name. Every problem is a line `rule: what is wrong and how to fix it`; the exit code is 1 when there is
+It takes a theme (*.theme.bin, which is also what a backup of the store is) or a firmware
+(*.ota.bin), and tells which one it is by what is inside, not by the name. Every problem is a line `rule: what is wrong and how to fix it`; the exit code is 1 when there is
 one. Warnings do not fail. With --gallery the file must also be fit for the gallery of the project: author
 and license (CC-BY-SA-4.0) in its information. web/store.js has the same checks (checkBin) for the pages.
 """
@@ -18,11 +17,10 @@ import struct
 import sys
 from pathlib import Path
 
-from make_clips import (ENTRY, FACE_INFO_IMAGES, HEADER, IMAGE_ENTRY, KIND_CLIP, KIND_FACE, KIND_THEME, LED_BYTES,
-                        MAGIC, MAX_FACES, NAME_BYTES, REGION_BYTES, THEME_ROLES, TUBE_COUNT, VERSION)
+from make_clips import (ENTRY, HEADER, IMAGE_ENTRY, KIND_CLIP, KIND_FACE, KIND_THEME, LED_BYTES, MAGIC, NAME_BYTES,
+                        REGION_BYTES, THEME_ROLES, TUBE_COUNT, VERSION)
 from convert import DIGITS, HEIGHT, WIDTH
 
-THEME_BYTES = 800 * 1024  # what a theme may take of the store, so that the faces of the user still fit
 APP_BYTES = 0x160000  # the partition of the app
 GALLERY_LICENSE = "CC-BY-SA-4.0"
 PATCH = struct.Struct("<BBBBBxH")  # tube, x, y, width, height, blob
@@ -174,51 +172,34 @@ def read_info(entry, report, what):
         return {}
 
 
-def classify(entries):
-    faces = [e for e in entries if e["kind"] == KIND_FACE]
-    themes = [e for e in entries if e["kind"] == KIND_THEME]
-    clips = [e for e in entries if e["kind"] == KIND_CLIP]
-    if len(faces) == 1 and not themes and not clips:
-        return "face"
-    if len(themes) == 1 and not faces:
-        return "theme"
-    return "backup"
-
-
 def check_store(data, gallery=False):
     report = Report()
     entries = parse_store(data, report)
     if entries is None:
         return report
-    report.type = classify(entries)
+    report.type = "theme"
     faces = [e for e in entries if e["kind"] == KIND_FACE]
     themes = [e for e in entries if e["kind"] == KIND_THEME]
     clips = [e for e in entries if e["kind"] == KIND_CLIP]
+    roles = ", ".join(THEME_ROLES)
 
-    if len(faces) > MAX_FACES:
-        report.problem("too-many-faces", f"It has {len(faces)} faces and the store holds {MAX_FACES} besides the one in the firmware.")
-    if len(themes) > 1:
-        report.problem("several-themes", "It has more than one theme and the store holds one.")
-    for kind in (KIND_FACE, KIND_CLIP):
-        names = [e["name"] for e in entries if e["kind"] == kind]
-        if len(set(names)) != len(names):
-            report.problem("duplicate-name", "Two faces or two clips have the same name. Names must be unique.")
+    if len(themes) != 1:
+        report.problem("theme-entry", f"It has {len(themes)} theme entries and a theme has exactly one, with its name and information.")
+    if len(faces) != 1:
+        report.problem("theme-face", f"It has {len(faces)} faces and a theme has exactly one, the ten digits of the clock.")
+    names = [e["name"] for e in clips]
+    if len(set(names)) != len(names):
+        report.problem("duplicate-name", "Two animations have the same name. Names must be unique.")
     for entry in entries:
         name = entry["name"]
         if not 1 <= len(name.encode("utf-8")) < NAME_BYTES:
             report.problem("bad-name", f"{name!r}: a name takes 1 to {NAME_BYTES - 1} bytes.")
 
     for face in faces:
-        if face["frames"] != 1 or face["per_frame"] not in (DIGITS, FACE_INFO_IMAGES):
-            report.problem("face-images", f"{face['name']}: a face is ten images, one per digit, and may have an eleventh with its information.")
+        if face["frames"] != 1 or face["per_frame"] != DIGITS:
+            report.problem("face-images", f"{face['name']}: a face is ten images, one per digit.")
             continue
-        check_jpegs(face, face["images"][:DIGITS], report)
-        if face["per_frame"] == FACE_INFO_IMAGES:
-            info = read_info(face, report, face["name"])
-        else:
-            info = {}
-        if len(faces) == 1 and report.type == "face":
-            report.name, report.info = face["name"], info
+        check_jpegs(face, face["images"], report)
 
     for clip in clips:
         if clip["fps"] == 0 or clip["fps"] > 60 or clip["frames"] == 0:
@@ -230,24 +211,17 @@ def check_store(data, gallery=False):
         else:
             report.problem("clip-shape", f"{clip['name']}: a frame is one image for every tube or one for each of the six, and this one has {clip['per_frame']}.")
 
-    if report.type == "theme" and len(themes) == 1:
-        theme = themes[0]
-        report.name = theme["name"]
-        report.info = read_info(theme, report, theme["name"])
-        names = [clip["name"] for clip in clips]
-        for role in THEME_ROLES:
-            if role not in names:
-                report.problem("theme-missing-clip", f"The theme has no animation named {role}. A theme has exactly boot, connecting, online and countdown_end.")
-        for extra in sorted(set(names) - set(THEME_ROLES)):
-            report.problem("theme-extra-clip", f"The animation {extra} is not part of a theme, which has only boot, connecting, online and countdown_end.")
-        unique = {location for entry in [theme, *clips] for location in entry["locations"]}
-        used = sum(size for _, size in unique)
-        if used > THEME_BYTES:
-            report.problem("theme-size", f"The theme takes {used} bytes and the limit is {THEME_BYTES}. Use fewer frames, a lower frame rate or fewer colors.")
+    for role in THEME_ROLES:
+        if role not in names:
+            report.problem("theme-missing-clip", f"The theme has no animation named {role}. A theme has exactly {roles}.")
+    for extra in sorted(set(names) - set(THEME_ROLES)):
+        report.problem("theme-extra-clip", f"The animation {extra} is not part of a theme, which has only {roles}.")
     if len(data) > REGION_BYTES:
-        report.problem("store-size", f"The file takes {len(data)} bytes and the store of the clock holds {REGION_BYTES}.")
+        report.problem("store-size", f"The file takes {len(data)} bytes and the store of the clock holds {REGION_BYTES}. Use fewer frames, a lower frame rate or fewer colors.")
 
-    if report.type in ("theme", "face"):
+    if themes:
+        report.name = themes[0]["name"]
+        report.info = read_info(themes[0], report, themes[0]["name"])
         if not report.info.get("author"):
             report.warn("info-author", "No author in its information.")
         if not report.info.get("license"):

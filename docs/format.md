@@ -1,15 +1,13 @@
 # The file format of the clock
 
-The clock takes four kinds of file. Three of them are one format, the **store** (`EKST`, version 2), and the fourth is a firmware. The clock, the page of the clock, the creator on the site and `tools/check_bin.py` tell them apart by what is inside, never by the name.
+The clock takes two kinds of file. A **theme** is the **store** (`EKST`, version 3), and the other is a firmware. The clock, the page of the clock, the creator on the site and `tools/check_bin.py` tell them apart by what is inside, never by the name.
 
 | File | What is inside | Name by convention |
 |---|---|---|
-| Theme | A theme and its four animations, no faces | `name.theme.bin` |
-| Face | One clock face, nothing else | `name.face.bin` |
-| Backup | Anything else: up to four faces, a theme, other clips | `dekatron-backup-YYYYMMDD.bin` |
+| Theme | A theme: its face and its three animations | `name.theme.bin` |
 | Firmware | An ESP32 app image (`firmware.ota.bin`) | `dekatron-X.Y.Z-full.ota.bin` |
 
-A new store replaces the whole store of the clock. The page of the clock reads the current store first, adds or replaces the part you upload, and sends the result, so a theme keeps the faces and a face keeps the theme.
+The store of the clock holds one theme, and a new one replaces it whole. A copy of the store, which the page of the clock downloads, is a theme file too.
 
 ## The store
 
@@ -25,7 +23,7 @@ All numbers are little endian. The store lives in a 1,152 KB (`0x120000`) region
 | 12 | 4 | CRC-32 (the one of zlib) of everything after the header |
 | 16 | 4 | Number of entries, 1 to 255 |
 
-**Entries, 32 bytes each**, one per face, clip or theme:
+**Entries, 32 bytes each**: the theme, its face and its clips:
 
 | Offset | Size | |
 |---|---|---|
@@ -42,7 +40,7 @@ All numbers are little endian. The store lives in a 1,152 KB (`0x120000`) region
 
 ### Faces
 
-One entry of kind `1` with one frame and **ten JPEG images, one per digit 0 to 9**, of 135 × 240 pixels, **baseline** (not progressive), best at 4:2:0. It may have an **eleventh image**, JSON of at most 512 bytes in UTF-8, with the information of the face: `author`, `license`, `description`, `version`. A store holds at most **four** faces, besides the one built into the firmware (Nixie).
+The face of the theme: one entry of kind `1` with one frame and **ten JPEG images, one per digit 0 to 9**, of 135 × 240 pixels, **baseline** (not progressive), best at 4:2:0. The tubes show these digits; without a theme, the clock shows the face built into its firmware (Nixie).
 
 ### Clips
 
@@ -61,7 +59,7 @@ Each frame starts from what the tubes showed after the one before; the first one
 
 ### Themes
 
-A theme is one entry of kind `2` with its name and one image, JSON of at most 512 bytes with `author`, `license` and `description`, and **exactly four clips named `boot`, `connecting`, `online` and `countdown_end`**, usually scenes, with lights. A theme may take at most **800 KB** (counting each distinct image once), so that the faces of the user still fit. It plays `boot` when the clock starts, `connecting` while it looks for the Wi-Fi, `online` when it connects, and `countdown_end` when a countdown ends.
+A theme is, in this order, one entry of kind `2` with its name and one image, JSON of at most 512 bytes with `author`, `license` and `description`; **one face** (kind `1`); and **exactly three clips named `boot`, `screensaver` and `countdown_end`**, usually scenes, with lights. The whole file may take the 1152 KB of the store. The clock plays `boot` when it starts, `screensaver` over and over while the screensaver is on, and `countdown_end` when a countdown ends. While it looks for the Wi-Fi it shows a sweep of its own, the same for every theme.
 
 ## Firmware
 
@@ -76,7 +74,7 @@ python tools/check_bin.py my-theme.theme.bin --gallery   # also what the gallery
 
 The checker applies the rules of the clock and says what is wrong and how to fix it, one line per problem. The pages use the same rules (`checkBin` in `web/store.js`), and a test keeps the two the same.
 
-The gallery of the project takes themes and faces with an `author` and the license **`CC-BY-SA-4.0`**.
+The gallery of the project takes themes with an `author` and the license **`CC-BY-SA-4.0`**.
 
 ## Changing the format
 

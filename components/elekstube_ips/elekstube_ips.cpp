@@ -59,12 +59,11 @@ static constexpr uint8_t CENTRE_LEFT_TUBE = 3;
 static constexpr uint8_t CENTRE_RIGHT_TUBE = 2;
 static constexpr uint32_t COUNTDOWN_FINAL_SECONDS = 10;
 
-// A theme replaces what the clock shows at each of these moments by providing a clip with its name.
+// The animations of a theme, played at these moments.
 static const char *const CLIP_BOOT = "boot";
-static const char *const CLIP_CONNECTING = "connecting";
-static const char *const CLIP_ONLINE = "online";
 static const char *const CLIP_COUNTDOWN_END = "countdown_end";
-static constexpr uint32_t ONLINE_FALLBACK_MS = 2000;
+static constexpr Rgb CONNECTING_COLOR = {0, 200, 255};  // the sweep that shows while the clock looks for the Wi-Fi
+static constexpr Rgb COUNTDOWN_COLOR = {255, 110, 20};
 static constexpr uint32_t FLASH_MS = 1600;  // one period of the pulse: dark, white, dark
 static constexpr int64_t CONNECTING_TIMEOUT_MS = 30000;
 
@@ -174,11 +173,6 @@ void ElekstubeIps::set_mode(size_t mode) {
   this->redraw_.store(true);
 }
 
-void ElekstubeIps::set_face(size_t face) {
-  this->face_.store(static_cast<uint8_t>(face));
-  this->redraw_.store(true);
-}
-
 void ElekstubeIps::set_hour_24(bool hour_24) { this->hour_24_.store(hour_24); }
 
 void ElekstubeIps::set_leading_zero(bool leading_zero) { this->leading_zero_.store(leading_zero); }
@@ -203,7 +197,6 @@ void ElekstubeIps::loop() {
     // The time component sets its own timezone while starting, so this has to come after it.
     this->timezone_applied_ = true;
     this->settings_.apply_timezone();
-    this->refresh_faces_();
   }
   this->wifi_connected_.store(wifi::global_wifi_component->is_connected());
   this->wifi_configured_.store(wifi::global_wifi_component->has_sta());
@@ -267,7 +260,19 @@ void ElekstubeIps::toggle_countdown(int duration_s) {
     this->stop_animation();
     return;
   }
-  this->play_request("effect", "countdown", "all", duration_s, DEFAULT_PRIORITY, "", 0);
+  this->start_countdown(duration_s);
+}
+
+bool ElekstubeIps::start_countdown(int duration_s) {
+  if (duration_s < 1 || static_cast<uint32_t>(duration_s) > MAX_DURATION_MS / 1000) {
+    ESP_LOGW(TAG, "Invalid countdown: %d s", duration_s);
+    return false;
+  }
+  AnimationRequest request;
+  request.effect = Effect::COUNTDOWN;
+  request.color = COUNTDOWN_COLOR;
+  request.duration_ms = static_cast<uint32_t>(duration_s) * 1000;
+  return this->submit_(request);
 }
 
 void ElekstubeIps::flash_displays() {
@@ -294,72 +299,6 @@ bool ElekstubeIps::download_store(const char *url) {
     return false;
   }
   return this->store_.start_download(url);
-}
-
-bool ElekstubeIps::play_request(const char *type, const char *name, const char *tubes, int duration_s, int priority,
-                                const char *color, int loops) {
-  AnimationRequest request;
-  bool clip_lights = false;
-  if (strcmp(type, "effect") == 0) {
-    request.effect = effect_from_name(name);
-    if (request.effect == Effect::NONE || request.effect == Effect::CLIP) {
-      ESP_LOGW(TAG, "Unknown effect: %s", name);
-      return false;
-    }
-  } else if (strcmp(type, "clip") == 0) {
-    request.effect = Effect::CLIP;
-    if (!this->store_.find(name, EntryKind::CLIP, &request.clip_index)) {
-      ESP_LOGW(TAG, "Unknown clip: %s", name);
-      return false;
-    }
-    // A scene with lights drives them itself, from black, unless a color is asked for.
-    const bool lights = this->store_.info(request.clip_index).leds;
-    request.control_leds = color[0] != '\0' || lights;
-    clip_lights = lights && color[0] == '\0';
-  } else {
-    ESP_LOGW(TAG, "Unsupported animation type: %s", type);
-    return false;
-  }
-  if (!parse_tubes(tubes, &request.tube_mask)) {
-    ESP_LOGW(TAG, "Invalid tubes: %s", tubes);
-    return false;
-  }
-  request.color = clip_lights ? Rgb{0, 0, 0} : effect_default_color(request.effect);
-  if (color[0] != '\0' && !parse_color(color, &request.color)) {
-    ESP_LOGW(TAG, "Invalid colour: %s", color);
-    return false;
-  }
-  if (duration_s < 1 || static_cast<uint32_t>(duration_s) > MAX_DURATION_MS / 1000) {
-    ESP_LOGW(TAG, "Invalid duration: %d", duration_s);
-    return false;
-  }
-  if (priority < 1 || priority > LOWEST_PRIORITY) {
-    ESP_LOGW(TAG, "Invalid priority: %d", priority);
-    return false;
-  }
-  request.duration_ms = static_cast<uint32_t>(duration_s) * 1000;
-  request.priority = static_cast<uint8_t>(priority);
-  if (request.effect == Effect::CLIP && loops > 0) {
-    const ClipInfo info = this->store_.info(request.clip_index);
-    const uint64_t total_ms = static_cast<uint64_t>(info.frames) * 1000 * loops / info.fps;
-    if (total_ms > MAX_DURATION_MS) {
-      ESP_LOGW(TAG, "Clip loops exceed the maximum duration: %d", loops);
-      return false;
-    }
-    request.duration_ms = total_ms > 0 ? static_cast<uint32_t>(total_ms) : 1;
-  }
-  return this->submit_(request);
-}
-
-void ElekstubeIps::play_effect(size_t index, float duration_s) {
-  AnimationRequest request;
-  request.effect = effect_from_index(index);
-  if (request.effect == Effect::NONE) {
-    return;
-  }
-  request.color = effect_default_color(request.effect);
-  request.duration_ms = static_cast<uint32_t>(duration_s) * 1000;
-  this->submit_(request);
 }
 
 bool ElekstubeIps::submit_(const AnimationRequest &request) {
@@ -427,9 +366,9 @@ void ElekstubeIps::apply_led_event_() {
 }
 
 void ElekstubeIps::dump_config() {
-  ESP_LOGCONFIG(TAG, "EleksTube IPS: %ux%u, offset %u,%u, MADCTL 0x%02X, store faces: %u", WIDTH, HEIGHT,
-                this->x_offset_, this->y_offset_, this->madctl_,
-                static_cast<unsigned>(this->store_.count(EntryKind::FACE)));
+  char theme[Store::NAME_BYTES + 1];
+  ESP_LOGCONFIG(TAG, "EleksTube IPS: %ux%u, offset %u,%u, MADCTL 0x%02X, theme: %s", WIDTH, HEIGHT, this->x_offset_,
+                this->y_offset_, this->madctl_, this->store_.theme_name(theme) ? theme : "none");
   if (this->is_failed()) {
     ESP_LOGE(TAG, "Setup failed");
   }
@@ -487,7 +426,7 @@ bool ElekstubeIps::init_bus_() {
   return true;
 }
 
-// A missing or invalid store is normal: the built-in faces are used instead.
+// A missing or invalid store is normal: the built-in face is used instead.
 void ElekstubeIps::load_store_() {
   const esp_partition_t *partition =
       esp_partition_find_first(ESP_PARTITION_TYPE_DATA, STORE_PARTITION_SUBTYPE, nullptr);
@@ -507,73 +446,13 @@ void ElekstubeIps::load_store_() {
   this->store_.load();
 }
 
-static const char *const BUILTIN_FACE_NAMES[BUILTIN_FACE_COUNT] = {"Nixie"};
+void ElekstubeIps::refresh() { this->redraw_.store(true); }
 
-void ElekstubeIps::refresh() {
-  this->redraw_.store(true);
-  this->defer([this]() { this->refresh_faces_(); });
-}
-
-bool ElekstubeIps::select_face(uint8_t face) {
-  if (face >= this->face_count()) {
-    return false;
-  }
-  this->defer([this, face]() {
-    if (this->face_select_ == nullptr) {
-      this->set_face(face);
-      return;
-    }
-    auto call = this->face_select_->make_call();
-    call.set_index(face);
-    call.perform();
-  });
-  return true;
-}
-
-// The selector offers the faces that the clock has, as the store changes. Home Assistant reads the
-// options when it connects, so it may show the old ones until then.
-void ElekstubeIps::refresh_faces_() {
-  if (this->face_select_ == nullptr) {
-    return;
-  }
-  const uint8_t count = this->face_count();
-  this->face_names_.clear();
-  this->face_names_.reserve(count);
-  char name[Store::NAME_BYTES + 1];
-  for (uint8_t face = 0; face < count; face++) {
-    this->face_name(face, name);
-    this->face_names_.emplace_back(name);
-  }
-  FixedVector<const char *> options;
-  options.init(count);
-  for (const auto &face_name : this->face_names_) {
-    options.push_back(face_name.c_str());
-  }
-  this->face_select_->traits.set_options(options);
-  const uint8_t current = this->face_.load() < count ? this->face_.load() : 0;
-  this->face_select_->publish_state(static_cast<size_t>(current));
-}
-
-uint8_t ElekstubeIps::face_count() const { return BUILTIN_FACE_COUNT + this->store_.count(EntryKind::FACE); }
-
-void ElekstubeIps::face_name(uint8_t face, char *buffer) const {
+// The digits are those of the theme, or the built-in ones when the store has no theme.
+FaceImage ElekstubeIps::face_image_(uint8_t digit) const {
+  // The store can be replaced while this runs, so a face that has gone falls back to the built-in one.
   uint8_t entry;
-  if (face < BUILTIN_FACE_COUNT) {
-    snprintf(buffer, Store::NAME_BYTES + 1, "%s", BUILTIN_FACE_NAMES[face]);
-  } else if (this->store_.nth(EntryKind::FACE, face - BUILTIN_FACE_COUNT, &entry)) {
-    this->store_.name(entry, buffer);
-  } else {
-    buffer[0] = '\0';
-  }
-}
-
-FaceImage ElekstubeIps::face_image_(uint8_t face, uint8_t digit) const {
-  if (face < BUILTIN_FACE_COUNT) {
-    return BUILTIN_FACES[face][digit];
-  }
-  // The store can be replaced while this runs, so a face that has gone falls back to the first one.
-  uint8_t entry;
-  if (!this->store_.nth(EntryKind::FACE, face - BUILTIN_FACE_COUNT, &entry)) {
+  if (!this->store_.nth(EntryKind::FACE, 0, &entry)) {
     return BUILTIN_FACES[0][digit];
   }
   FaceImage image;
@@ -773,15 +652,18 @@ void ElekstubeIps::draw_identify_(uint8_t tube) {
   this->select_(0);
 }
 
+bool ElekstubeIps::night_now_(const ESPTime &now) const {
+  return this->night_enabled_.load() && now.is_valid() &&
+         hour_in_night(now.hour, this->night_start_.load(), this->night_end_.load());
+}
+
+bool ElekstubeIps::is_night() const { return this->night_now_(this->clock_->now()); }
+
 uint8_t ElekstubeIps::target_brightness_(const ESPTime &now) const {
   if (!this->displays_on_.load()) {
     return 0;
   }
-  if (this->night_enabled_.load() && now.is_valid() &&
-      hour_in_night(now.hour, this->night_start_.load(), this->night_end_.load())) {
-    return this->night_brightness_.load();
-  }
-  return this->brightness_.load();
+  return this->night_now_(now) ? this->night_brightness_.load() : this->brightness_.load();
 }
 
 // Driving GPIO 27 low does not turn the panels off on this clock, so they sleep by command instead.
@@ -810,12 +692,11 @@ void ElekstubeIps::apply_brightness_(uint8_t brightness) {
 
 void ElekstubeIps::draw_digit_(uint8_t tube, uint8_t digit, bool fade) {
   static constexpr uint8_t FADE_LEVELS[] = {60, 25};
-  const uint8_t face = this->face_.load();
   const uint8_t mask = 1 << tube;
   const uint8_t previous = this->shown_digits_[tube];
   const bool can_fade = fade && previous < DIGIT_COUNT && digit < DIGIT_COUNT;
   if (can_fade) {
-    const FaceImage image = this->face_image_(face, previous);
+    const FaceImage image = this->face_image_(previous);
     for (const uint8_t level : FADE_LEVELS) {
       this->draw_jpeg_(mask, image.data, image.size, level);
     }
@@ -823,7 +704,7 @@ void ElekstubeIps::draw_digit_(uint8_t tube, uint8_t digit, bool fade) {
   if (digit == DIGIT_BLANK) {
     this->draw_blank_(mask);
   } else {
-    const FaceImage image = this->face_image_(face, digit);
+    const FaceImage image = this->face_image_(digit);
     if (can_fade) {
       this->draw_jpeg_(mask, image.data, image.size, FADE_LEVELS[1]);
       this->draw_jpeg_(mask, image.data, image.size, FADE_LEVELS[0]);
@@ -942,10 +823,6 @@ bool ElekstubeIps::draw_scene_frame_(const ClipInfo &info) {
   const int64_t started_us = esp_timer_get_time();
   const uint32_t frame = this->scene_frames_drawn_ % info.frames;
   if (frame == 0) {
-    if (this->scene_frames_drawn_ > 0 && this->finish_at_loop_end_) {
-      this->stop_requested_.store(true);
-      return false;
-    }
     if (this->scene_frames_drawn_ > 0) {
       ESP_LOGI(TAG, "Scene loop: %u frames in %u ms, slowest frame %u us", static_cast<unsigned>(info.frames),
                static_cast<unsigned>(elapsed_ms), static_cast<unsigned>(this->scene_slowest_us_));
@@ -1086,12 +963,8 @@ bool ElekstubeIps::draw_animation_frame_(uint32_t elapsed_ms) {
     }
     // A frame takes long enough to draw that each tube needs its own time, or moving shapes break between tubes.
     const uint32_t tube_ms = static_cast<uint32_t>(esp_timer_get_time() / 1000 - this->animation_start_ms_);
-    if (request.effect == Effect::SWEEP) {
-      if (!this->draw_sweep_tube_(tube, tube_ms)) {
-        continue;
-      }
-    } else {
-      this->draw_effect_(1 << tube, tube, tube_ms);
+    if (!this->draw_sweep_tube_(tube, tube_ms)) {
+      continue;
     }
     drew = true;
     vTaskDelay(1);
@@ -1153,7 +1026,6 @@ void ElekstubeIps::begin_animation_(int64_t now_ms) {
   memset(this->clip_shown_frames_, 0xFF, sizeof(this->clip_shown_frames_));
   this->scene_frames_drawn_ = 0;
   this->scene_slowest_us_ = 0;
-  this->finish_at_loop_end_ = false;
   this->led_track_active_.store(false);
   this->led_color_.store((request.color.r << 16) | (request.color.g << 8) | request.color.b);
   // Replacing an animation that changed the LEDs with one that does not must still give them back.
@@ -1188,24 +1060,13 @@ void ElekstubeIps::enter_startup_stage_(StartupStage stage, int64_t now_ms) {
       }
       break;
     case StartupStage::CONNECTING:
-      if (!this->start_clip_(CLIP_CONNECTING, MAX_DURATION_MS, now_ms)) {
-        fallback.effect = Effect::SWEEP;
-        fallback.color = effect_default_color(Effect::SWEEP);
-        fallback.control_leds = false;
-        fallback.duration_ms = MAX_DURATION_MS;
-        this->active_request_ = fallback;
-        this->begin_animation_(now_ms);
-      }
-      break;
-    case StartupStage::ONLINE:
-      if (!this->start_clip_(CLIP_ONLINE, 0, now_ms)) {
-        fallback.effect = Effect::PULSE;
-        fallback.color = {0, 200, 80};
-        fallback.control_leds = false;
-        fallback.duration_ms = ONLINE_FALLBACK_MS;
-        this->active_request_ = fallback;
-        this->begin_animation_(now_ms);
-      }
+      // The same simple sweep for every theme, until the Wi-Fi connects.
+      fallback.effect = Effect::SWEEP;
+      fallback.color = CONNECTING_COLOR;
+      fallback.control_leds = false;
+      fallback.duration_ms = MAX_DURATION_MS;
+      this->active_request_ = fallback;
+      this->begin_animation_(now_ms);
       break;
     case StartupStage::SETUP:
       this->setup_drawn_ = false;
@@ -1231,7 +1092,7 @@ void ElekstubeIps::update_startup_(int64_t now_ms, bool time_valid) {
   switch (stage) {
     case StartupStage::BOOT:
       if (!this->animation_active_) {
-        const StartupStage next = connected    ? StartupStage::ONLINE
+        const StartupStage next = connected    ? StartupStage::DONE
                                   : configured ? StartupStage::CONNECTING
                                                : StartupStage::SETUP;
         this->enter_startup_stage_(next, now_ms);
@@ -1239,28 +1100,20 @@ void ElekstubeIps::update_startup_(int64_t now_ms, bool time_valid) {
       break;
     case StartupStage::CONNECTING:
       if (!this->animation_active_) {
-        this->enter_startup_stage_(connected ? StartupStage::ONLINE : StartupStage::CONNECTING, now_ms);
+        this->enter_startup_stage_(connected ? StartupStage::DONE : StartupStage::CONNECTING, now_ms);
       } else if (connected) {
-        // A scene ends when the lander is out of sight, so the landing can follow without a jump.
-        if (this->active_request_.effect == Effect::CLIP) {
-          this->finish_at_loop_end_ = true;
-        } else {
-          this->stop_requested_.store(true);
-        }
+        // Straight to the time: connecting needs no animation of its own.
+        this->stop_requested_.store(true);
+        this->enter_startup_stage_(StartupStage::DONE, now_ms);
       } else if (time_valid && now_ms - this->startup_stage_start_ms_ >= CONNECTING_TIMEOUT_MS) {
         // The time matters more: Wi-Fi keeps trying in the background.
         this->stop_requested_.store(true);
         this->enter_startup_stage_(StartupStage::DONE, now_ms);
       }
       break;
-    case StartupStage::ONLINE:
-      if (!this->animation_active_) {
-        this->enter_startup_stage_(StartupStage::DONE, now_ms);
-      }
-      break;
     case StartupStage::SETUP:
       if (connected) {
-        this->enter_startup_stage_(StartupStage::ONLINE, now_ms);
+        this->enter_startup_stage_(StartupStage::DONE, now_ms);
       }
       break;
     case StartupStage::DONE:

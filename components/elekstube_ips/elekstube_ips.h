@@ -15,7 +15,6 @@
 #include "animation.h"
 #include "store.h"
 #include "esphome/components/light/light_state.h"
-#include "esphome/components/select/select.h"
 #include "esphome/components/time/real_time_clock.h"
 #include "esphome/core/component.h"
 #include "faces_builtin.h"
@@ -30,7 +29,7 @@ enum DisplayMode : uint8_t {
 };
 
 // What the clock shows after it starts, until it reaches the time.
-enum class StartupStage : uint8_t { BOOT, CONNECTING, ONLINE, SETUP, DONE };
+enum class StartupStage : uint8_t { BOOT, CONNECTING, SETUP, DONE };
 
 class ElekstubeIps : public Component {
  public:
@@ -44,39 +43,29 @@ class ElekstubeIps : public Component {
   void set_madctl(uint8_t madctl) { this->madctl_ = madctl; }
   void set_time(time::RealTimeClock *clock) { this->clock_ = clock; }
   void set_leds(light::LightState *leds) { this->leds_ = leds; }
-  void set_face_select(select::Select *face_select) { this->face_select_ = face_select; }
 
-  // Returns false when the request is invalid or a more urgent animation is running.
-  bool play_request(const char *type, const char *name, const char *tubes, int duration_s, int priority,
-                    const char *color, int loops);
   bool download_store(const char *url);
   std::string store_state() const { return this->store_.state(); }
   Store &store() { return this->store_; }
   Settings &settings() { return this->settings_; }
-  // Draws the clock again, for when what it shows may have changed under it.
-  // Also brings the list of faces of the selector up to date. Safe to call from any task.
+  // Draws the clock again, for when what it shows may have changed under it, such as a new theme.
+  // Safe to call from any task.
   void refresh();
-  // Changes the face as the selector would, which also keeps the selector and its saved value in step.
-  bool select_face(uint8_t face);
   void set_boot_animation(bool enabled) { this->boot_animation_.store(enabled); }
 
-  // The faces are the built-in ones, then those of the store.
-  uint8_t face_count() const;
-  void face_name(uint8_t face, char *buffer) const;  // buffer holds at least Store::NAME_BYTES + 1 characters
-  uint8_t current_face() const { return this->face_.load(); }
-  void play_effect(size_t index, float duration_s);
   void stop_animation() { this->stop_requested_.store(true); }
   std::string animation_state() const;
   void set_transition(size_t transition) { this->transition_.store(static_cast<uint8_t>(transition)); }
   // Starts a countdown, or cancels the one that is running.
   void toggle_countdown(int duration_s);
+  // Starts a countdown of 1 s to an hour. Returns false when that is not valid or something more urgent plays.
+  bool start_countdown(int duration_s);
   // A white pulse on every tube, over any other animation, to confirm something that is about to happen.
   void flash_displays();
   // Returns true if a button press was used to skip the startup, and has no other meaning then.
   bool skip_startup();
 
   void set_mode(size_t mode);
-  void set_face(size_t face);
   void set_hour_24(bool hour_24);
   void set_leading_zero(bool leading_zero);
   void set_displays_on(bool on) { this->displays_on_.store(on); }
@@ -85,6 +74,8 @@ class ElekstubeIps : public Component {
   void set_night_start(float hour) { this->night_start_.store(static_cast<uint8_t>(hour)); }
   void set_night_end(float hour) { this->night_end_.store(static_cast<uint8_t>(hour)); }
   void set_night_brightness(float percent) { this->night_brightness_.store(static_cast<uint8_t>(percent)); }
+  // Whether the night brightness applies now, so that the buttons change the brightness that is in use.
+  bool is_night() const;
 
   float fps() const { return this->fps_.load(); }
   uint32_t frames_total() const { return this->frames_total_.load(); }
@@ -97,7 +88,6 @@ class ElekstubeIps : public Component {
 
   bool init_bus_();
   void load_store_();
-  void refresh_faces_();
   void init_panels_();
   void select_(uint8_t tube_mask);
   void transmit_(const void *buffer, size_t bytes);
@@ -134,10 +124,11 @@ class ElekstubeIps : public Component {
   static unsigned int jpeg_input_(void *decoder, uint8_t *buffer, unsigned int bytes);
   static unsigned int jpeg_output_(void *decoder, void *bitmap, void *rect);
 
+  bool night_now_(const ESPTime &now) const;
   uint8_t target_brightness_(const ESPTime &now) const;
   void apply_brightness_(uint8_t brightness);
   void draw_clock_(const ESPTime &now, uint8_t skip_mask);
-  FaceImage face_image_(uint8_t face, uint8_t digit) const;
+  FaceImage face_image_(uint8_t digit) const;
 
   time::RealTimeClock *clock_{nullptr};
   spi_device_handle_t device_{nullptr};
@@ -151,7 +142,6 @@ class ElekstubeIps : public Component {
 
   // Written by the main loop and read by the drawing task.
   std::atomic<uint8_t> mode_{MODE_CLOCK};
-  std::atomic<uint8_t> face_{0};
   std::atomic<bool> hour_24_{true};
   std::atomic<bool> leading_zero_{true};
   std::atomic<bool> displays_on_{true};
@@ -192,7 +182,6 @@ class ElekstubeIps : public Component {
 
   // Owned by the drawing task.
   int64_t startup_stage_start_ms_{0};
-  bool finish_at_loop_end_{false};
   bool setup_drawn_{false};
   bool setup_qr_shows_url_{false};
   AnimationRequest active_request_;
@@ -209,8 +198,6 @@ class ElekstubeIps : public Component {
 
   // Owned by the main loop.
   light::LightState *leds_{nullptr};
-  select::Select *face_select_{nullptr};
-  std::vector<std::string> face_names_;  // the options of the selector point into these
   uint32_t last_led_pulse_ms_{0};
   bool leds_saved_{false};
   bool saved_leds_on_{false};

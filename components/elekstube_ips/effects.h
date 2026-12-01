@@ -17,8 +17,8 @@ struct EffectFrame {
   uint16_t dim;  // 0 to 256
 };
 
-// Fills `rows` rows of a 135 pixel wide strip in wire format. Every effect is a pure function
-// of time, so it needs no memory per tube and can be redrawn from any point.
+// Fills `rows` rows of a 135 pixel wide strip in wire format with the pulse, or black for anything else. An
+// effect is a pure function of time, so it needs no memory per tube and can be redrawn from any point.
 void render_effect_strip(const EffectFrame &frame, uint16_t *strip, uint16_t first_row, uint16_t rows);
 
 // The sweep is the same on every row, so one 135 pixel line describes a whole tube. Comparing

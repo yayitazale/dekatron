@@ -1,14 +1,13 @@
 # Copyright (c) 2026 Joseba Egia and Dekatron contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Draw the scenes of the default theme and pack them as a theme file.
+"""Encode scenes, and draw the animations of the Space theme.
 
 A scene is a sequence of canvases that cross the tubes. Like a GIF, it stores only the rectangles
 that change between frames, so a small moving shape stays fast however far it travels.
 
-Usage: python tools/make_scenes.py space.bin [--preview folder]
+Usage: python tools/make_scenes.py space.theme.bin [--preview folder]
 
-A theme file is a store with the four animations that a theme is made of, and its name and data. In
-the page, Change theme takes it in place of the theme of the clock and keeps the faces.
+It writes the Space theme with its face (themes/space/face.py), as tools/build_themes.py does.
 """
 
 import argparse
@@ -20,7 +19,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
 
-from make_clips import CANVAS_WIDTH, HEIGHT, REGION_BYTES, TUBE_COUNT, TUBE_PITCH, WIDTH, Scene, build_library
+from make_clips import CANVAS_WIDTH, HEIGHT, REGION_BYTES, TUBE_COUNT, TUBE_PITCH, WIDTH, Scene, build_theme
 
 TILE = 8
 SS = 2  # supersampling of the drawn canvases
@@ -363,8 +362,6 @@ def boot_scene(seconds=14, fps=15):
 MOON_RADIUS = 3200
 MOON_CENTRE = (CANVAS_WIDTH // 2, 175 + MOON_RADIUS)
 ORBIT_ALTITUDE = 95
-LANDING_X = 3 * TUBE_PITCH + WIDTH // 2  # the centre right tube
-LM_FEET = 24  # from the centre of the sprite to the footpads
 
 
 def moon_surface(x):
@@ -461,7 +458,7 @@ def orbit_pose(x):
 
 
 def orbit_scene(seconds=8, fps=15):
-    """The lander crosses every tube above the Moon, while the clock connects. It loops seamlessly."""
+    """The lander crosses every tube above the Moon, the screensaver of the theme. It loops seamlessly."""
     moon = draw_moon()
     paint = lunar_module_painter()
     start, end = -60, CANVAS_WIDTH + 60
@@ -472,57 +469,6 @@ def orbit_scene(seconds=8, fps=15):
         y, angle = orbit_pose(x)
         canvas = moon.copy()
         paint(canvas, x, y, angle)
-        frames.append(canvas)
-    return fps, frames
-
-
-def landing_scene(fps=15):
-    """Starting where the orbit does, the lander brakes, turns upright and lands on the centre right tube."""
-    moon = draw_moon()
-    paint = lunar_module_painter()
-    random.seed(5)
-    braking, descending, settling = 5.5, 3.0, 2.5
-    site = moon_surface(LANDING_X) - LM_FEET
-    hover = moon_surface(LANDING_X) - ORBIT_ALTITUDE
-    puffs = [(random.choice((-1, 1)) * random.uniform(8, 66), random.uniform(0, 12), random.uniform(3, 8)) for _ in range(22)]
-    frames = []
-    count = round((braking + descending + settling) * fps)
-    for frame in range(count):
-        t = frame / fps
-        canvas = moon.copy()
-        flame = 0
-        if t < braking:
-            s = t / braking
-            x = -60 + (LANDING_X + 60) * (1 - (1 - s) ** 2.2)
-            y, tilt = orbit_pose(x)
-            turn = min(1.0, max(0.0, (s - 0.5) / 0.45))
-            y += (hover - y) * turn
-            tilt *= 1 - turn * turn * (3 - 2 * turn)
-            if s > 0.35:
-                flame = 1 + frame % 2
-        else:
-            x, tilt = LANDING_X, 0
-            s = min(1.0, (t - braking) / descending)
-            y = hover + (site - hover) * (1 - (1 - s) ** 1.7)
-            if s < 1:
-                flame = 1 + frame % 2
-
-        # Dust rises in the last part of the descent and settles after touchdown.
-        since = t - (braking + descending * 0.55)
-        if since > 0:
-            rise = min(1.0, since / 1.2)
-            fall = max(0.0, 1 - max(0.0, t - braking - descending) / settling)
-            draw = ImageDraw.Draw(canvas)
-            ground = moon_surface(LANDING_X)
-            level = round(112 + 58 * fall)
-            for offset, lift, size in puffs:
-                radius = size * rise * (0.4 + 0.6 * fall)
-                if radius < 0.8:
-                    continue
-                px = LANDING_X + offset * rise
-                py = ground - lift * rise * fall + 3
-                draw.ellipse([px - radius, py - radius, px + radius, py + radius], fill=(level, level - 2, level - 8))
-        paint(canvas, x, y, tilt, flame)
         frames.append(canvas)
     return fps, frames
 
@@ -596,23 +542,24 @@ THEME = ("Space", {
 })
 
 
-def build_space(report=print):
-    """Draws the four scenes of the Space theme. Gives (library, [(name, fps, canvases)])."""
-    makers = [("boot", boot_scene), ("connecting", orbit_scene), ("online", landing_scene), ("countdown_end", launch_scene)]
+def build_space(face, report=print):
+    """Draws the scenes of the Space theme and packs them with its face, ten JPEG digits. Gives
+    (library, [(name, fps, canvases)])."""
+    makers = [("boot", boot_scene), ("screensaver", orbit_scene), ("countdown_end", launch_scene)]
     made = [(name, *maker()) for name, maker in makers]
     entries = build_palette([canvases for _, _, canvases in made])
     # What stays still in a scene, so that the lights follow what moves over it.
-    backgrounds = {"connecting": draw_moon(), "online": draw_moon(), "countdown_end": draw_launch_ground(),
+    backgrounds = {"screensaver": draw_moon(), "countdown_end": draw_launch_ground(),
                    "boot": made[0][2][0]}  # the ship and the stars are the first picture, before anything moves
-    clips = []
+    clips = {}
     for name, fps, canvases in made:
         scene = encode_scene(canvases, entries, backgrounds.get(name))
         size = len(scene.palette) + sum(map(len, scene.records)) + sum(map(len, scene.blobs))
         patches = sum(struct.unpack_from("<H", record)[0] for record in scene.records)
         pixels = sum(1 for _ in scene.blobs)
         report(f"{name}: {len(canvases)} frames at {fps} fps, {size} bytes, {patches} patches, {pixels} unique blobs, lights {len(scene.leds)} bytes")
-        clips.append((name, fps, scene))
-    return build_library(clips, theme=THEME), made
+        clips[name] = (fps, scene)
+    return build_theme(*THEME, face, clips), made
 
 
 def main():
@@ -622,7 +569,11 @@ def main():
     args = parser.parse_args()
 
     try:
-        library, made = build_space()
+        import build_themes
+        folder = Path(__file__).parent.parent / "themes" / "space"
+        import json
+        face = build_themes.build_face(folder, json.loads((folder / "theme.json").read_text(encoding="utf-8")))
+        library, made = build_space(face)
     except ValueError as error:
         sys.exit(str(error))
     if args.preview:

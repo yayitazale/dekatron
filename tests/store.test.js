@@ -12,7 +12,8 @@ const store = require("../web/store.js");
 const root = path.join(__dirname, "..");
 const python = process.env.PYTHON || "python";
 
-// A store with a face, a plain clip, a six image clip and a scene, made by the Python builder.
+// A store with a face, a plain clip, a six image clip and a scene, made by the Python builder. It is not a whole
+// theme, which the clock would want, but it tries every kind of entry.
 function pythonStore() {
   const script = `
 import sys
@@ -22,7 +23,7 @@ digits = [bytes([d]) * (d + 3) for d in range(10)]
 scene = c.Scene(bytes(512), [b"\\x00\\x00", b"\\x00\\x00"], [])
 lib = c.build_library(
     [("plain", 15, [[b"aaaa"], [b"bbbb"], [b"aaaa"]]), ("six", 4, [[bytes([i]) for i in range(6)]]), ("scene", 15, scene)],
-    [("Neon", digits)])
+    face=("Neon", digits))
 sys.stdout.buffer.write(lib)`;
   return new Uint8Array(execFileSync(python, ["-I", "-c", script], { cwd: root, maxBuffer: 1 << 24 }));
 }
@@ -45,12 +46,8 @@ test("writes the same bytes that Python does", () => {
   assert.strictEqual(Buffer.compare(Buffer.from(original), Buffer.from(rebuilt)), 0);
 });
 
-test("adds and removes entries", () => {
+test("removes entries", () => {
   const { entries } = store.parse(pythonStore());
-  const digits = Array.from({ length: 10 }, (_, d) => new Uint8Array([200 + d, 1, 2]));
-  const added = store.parse(store.build([...entries, store.face("Marble", digits)])).entries;
-  assert.deepStrictEqual(added.map((e) => e.name), ["Neon", "plain", "six", "scene", "Marble"]);
-  assert.deepStrictEqual(Array.from(added[4].images[9]), [209, 1, 2]);
   const removed = store.parse(store.build(entries.filter((e) => e.name !== "plain"))).entries;
   assert.deepStrictEqual(removed.map((e) => e.name), ["Neon", "six", "scene"]);
 });
@@ -87,11 +84,10 @@ sys.stdout.buffer.write(c.build_library([("scene", 15, scene)]))`;
   assert.strictEqual(Buffer.compare(Buffer.from(original), Buffer.from(store.build(entries))), 0);
 });
 
-test("limits the faces and the themes", () => {
+test("a store holds one face and one theme", () => {
   const digits = Array.from({ length: 10 }, () => new Uint8Array([1]));
-  const faces = (count) => Array.from({ length: count }, (_, i) => store.face(`Face${i}`, digits));
-  store.build(faces(store.MAX_FACES));
-  assert.throws(() => store.build(faces(store.MAX_FACES + 1)), /at most 4 faces/);
+  store.build([store.face("A", digits)]);
+  assert.throws(() => store.build([store.face("A", digits), store.face("B", digits)]), /one face/);
   assert.throws(() => store.build([store.theme("A", {}), store.theme("B", {})]), /one theme/);
 });
 
@@ -113,7 +109,7 @@ test("rejects what the clock would reject", () => {
   assert.throws(() => store.parse(other), /version/);
   const { entries } = store.parse(good);
   assert.throws(() => store.build([]), /nothing/);
-  assert.throws(() => store.build([entries[0], entries[0]]), /twice/);
+  assert.throws(() => store.build([entries[1], entries[1]]), /twice/);
   assert.throws(() => store.build([{ ...entries[0], name: "a name that is far too long" }]), /invalid name/);
   assert.throws(() => store.build(entries, 100), /room/);
   assert.throws(() => store.face("x", []), /ten/);
