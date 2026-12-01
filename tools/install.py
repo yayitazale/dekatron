@@ -182,7 +182,7 @@ def tzif_footer(data):
 
 IMPROV_HEADER = b"IMPROV"
 IMPROV_CURRENT_STATE, IMPROV_ERROR_STATE, IMPROV_RPC, IMPROV_RPC_RESULT = 1, 2, 3, 4
-RPC_WIFI, RPC_STATE, RPC_INFO = 1, 2, 3
+RPC_WIFI, RPC_STATE, RPC_INFO, RPC_SCAN = 1, 2, 3, 4
 STATES = {2: "ready", 3: "provisioning", 4: "provisioned"}
 ERRORS = {0: "no error", 1: "invalid packet", 2: "unknown command", 3: "could not connect to that Wi-Fi", 0xFF: "unknown error"}
 
@@ -436,47 +436,158 @@ def load_check_bin():
     return check_bin
 
 
-def cmd_wifi(args):
-    serial = need("serial", "pyserial")
-    password = os.environ.get("DEKATRON_WIFI_PASSWORD")
-    if password is None:
-        if not sys.stdin.isatty():
-            raise InstallError("Run this command yourself in a terminal so that you type the password, or set DEKATRON_WIFI_PASSWORD")
-        password = getpass.getpass(f"Password of {args.ssid} (not shown, not saved): ")
-    packet = improv_wifi(args.ssid, password)
-    port = find_port(args.port)
-    link = serial.Serial()
-    link.port, link.baudrate, link.timeout = port, 115200, 0.2
-    link.dtr = link.rts = False  # both released: opening the port must not reset the clock
-    link.open()
-    buffer = b""
+class ImprovLink:
+    """Improv over the cable to a clock that runs Dekatron. Opening the port must not reset it, so both lines stay released."""
 
-    def wait(seconds, want):
-        nonlocal buffer
+    def __init__(self, port):
+        serial = need("serial", "pyserial")
+        self.link = serial.Serial()
+        self.link.port, self.link.baudrate, self.link.timeout = find_port(port), 115200, 0.2
+        self.link.dtr = self.link.rts = False
+        self.link.open()
+        self.buffer = b""
+        self.queue = []
+
+    def close(self):
+        self.link.close()
+
+    def send(self, packet):
+        self.link.write(packet)
+
+    def wait(self, seconds, want):
         end = time.time() + seconds
-        while time.time() < end:
-            buffer += link.read(256)
-            packets, buffer = improv_parse(buffer)
-            for kind, data in packets:
-                result = want(kind, data)
+        while True:
+            while self.queue:
+                result = want(*self.queue.pop(0))
                 if result is not None:
                     return result
-        return None
+            if time.time() >= end:
+                return None
+            self.buffer += self.link.read(256)
+            packets, self.buffer = improv_parse(self.buffer)
+            self.queue.extend(packets)
 
-    try:
+    def ready(self):
         print("Waiting for the clock (it may be starting)...", flush=True)
-        state = None
         for _ in range(30):
-            link.write(improv_rpc(RPC_STATE))
-            state = wait(1, lambda kind, data: data[0] if kind == IMPROV_CURRENT_STATE and data else None)
+            self.send(improv_rpc(RPC_STATE))
+            state = self.wait(1, lambda kind, data: data[0] if kind == IMPROV_CURRENT_STATE and data else None)
             if state is not None:
-                break
-        if state is None:
-            raise InstallError("The clock does not answer over USB. Is it running Dekatron (install.py flash)? "
-                               "Close any other program on the port. Or set up the Wi-Fi from the code on the clock instead")
-        print(f"The clock is {STATES.get(state, state)}", flush=True)
-        print(f"Sending the Wi-Fi {args.ssid}...", flush=True)
-        link.write(packet)
+                print(f"The clock is {STATES.get(state, state)}", flush=True)
+                return state
+        raise InstallError("The clock does not answer over USB. Is it running Dekatron (install.py flash)? "
+                           "Close any other program on the port. Or set up the Wi-Fi from the code on the clock instead")
+
+    def scan(self, attempts=4):
+        """A clock without Wi-Fi scans by itself every few seconds and answers with what it saw; one that is on a
+        network keeps no list, and one that has just started may not have scanned yet, so an empty answer is asked again."""
+        print("Looking for Wi-Fi networks...", flush=True)
+        for attempt in range(attempts):
+            found = self.scan_once()
+            if found or attempt == attempts - 1:
+                return found
+            time.sleep(4)
+        return []
+
+    def scan_once(self):
+        self.send(improv_rpc(RPC_SCAN))
+        found = []
+
+        def collect(kind, data):
+            if kind != IMPROV_RPC_RESULT or not data or data[0] != RPC_SCAN:
+                return None
+            strings = improv_strings(data)[1]
+            if not strings:
+                return True  # the end of the list
+            found.append(strings)
+            return None
+
+        self.wait(20, collect)
+        return networks(found)
+
+
+def networks(results):
+    """[(ssid, rssi, secured)], each name once with its strongest signal, the strongest first."""
+    best = {}
+    for strings in results:
+        if not strings or not strings[0]:
+            continue
+        try:
+            rssi = int(strings[1])
+        except (IndexError, ValueError):
+            rssi = -100
+        secured = len(strings) > 2 and strings[2] == "YES"
+        if strings[0] not in best or best[strings[0]][1] < rssi:
+            best[strings[0]] = (strings[0], rssi, secured)
+    return sorted(best.values(), key=lambda network: -network[1])
+
+
+def computer_wifi():
+    """The Wi-Fi this computer is on, when the system tells: a suggestion, never required."""
+    import subprocess
+
+    commands = {"win32": (["netsh", "wlan", "show", "interfaces"], r"^\s*SSID\s*:\s*(.+?)\s*$"),
+                "linux": (["nmcli", "-t", "-f", "active,ssid", "dev", "wifi"], r"^(?:yes|sí|si):(.+)$")}
+    if sys.platform not in commands:
+        return None
+    command, pattern = commands[sys.platform]
+    try:
+        output = subprocess.run(command, capture_output=True, text=True, timeout=10, errors="replace").stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(pattern, output, re.M)
+    return match.group(1) if match else None
+
+
+def bars(rssi):
+    # Plain characters: a console of Windows may not print block characters.
+    level = 4 if rssi >= -55 else 3 if rssi >= -65 else 2 if rssi >= -75 else 1
+    return "[" + "#" * level + "." * (4 - level) + "]"
+
+
+def choose_network(found, current):
+    """Asks for a number in the list, or a name typed by hand."""
+    for number, (ssid, rssi, secured) in enumerate(found, 1):
+        notes = (" (this computer's)" if ssid == current else "") + ("" if secured else " (open)")
+        print(f"  {number:2}. {ssid} {bars(rssi)}{notes}")
+    print(f"  {len(found) + 1:2}. Another network, by its name")
+    default = next((number for number, (ssid, _, _) in enumerate(found, 1) if ssid == current), 1 if found else len(found) + 1)
+    while True:
+        answer = input(f"Which one? [{default}] ").strip() or str(default)
+        if answer.isdigit() and 1 <= int(answer) <= len(found):
+            return found[int(answer) - 1][0]
+        if answer.isdigit() and int(answer) == len(found) + 1:
+            name = input("Name of the Wi-Fi: ").strip()
+            if name:
+                return name
+
+
+def cmd_wifi(args):
+    interactive = sys.stdin.isatty()
+    password = os.environ.get("DEKATRON_WIFI_PASSWORD")
+    if not args.scan and (password is None or not args.ssid) and not interactive:
+        raise InstallError("Run this command yourself in a terminal, to choose the Wi-Fi and type its password")
+    link = ImprovLink(args.port)
+    try:
+        link.ready()
+        if args.scan or not args.ssid:
+            found = link.scan()
+            if args.scan:
+                current = computer_wifi()
+                for ssid, rssi, secured in found:
+                    print(f"Network: {ssid} {bars(rssi)}{' (this computer)' if ssid == current else ''}{'' if secured else ' (open)'}")
+                if not found:
+                    print("No networks found: the clock only sees 2.4 GHz ones")
+                return
+            if not found:
+                print("The clock found no networks (it only sees 2.4 GHz ones). Type the name by hand.", flush=True)
+            ssid = choose_network(found, computer_wifi())
+        else:
+            ssid = args.ssid
+        if password is None:
+            password = getpass.getpass(f"Password of {ssid} (not shown, not saved): ")
+        print(f"Sending the Wi-Fi {ssid}...", flush=True)
+        link.send(improv_wifi(ssid, password))
 
         def outcome(kind, data):
             if kind == IMPROV_ERROR_STATE and data and data[0]:
@@ -485,13 +596,13 @@ def cmd_wifi(args):
                 return ("ok", improv_strings(data)[1])
             return None
 
-        result = wait(args.timeout, outcome)
+        result = link.wait(args.timeout, outcome)
     finally:
         link.close()
     if result is None:
         raise InstallError("The clock did not say whether it joined. Check the name and password, and that it is a 2.4 GHz network")
     if result[0] == "error":
-        raise InstallError(f"The clock says: {result[1]}. Check the name and the password (2.4 GHz only)")
+        raise InstallError(f"The clock says: {result[1]}. Check the password (2.4 GHz networks only)")
     for url in result[1]:
         print(f"URL: {url}")
     print("OK: the clock is on the Wi-Fi")
@@ -605,7 +716,8 @@ def main(argv=None):
     sub.add_argument("--no-erase", action="store_true", help="do not erase the flash first (keeps the settings of a Dekatron clock)")
     sub.add_argument("--site", default=SITE_URL)
     sub = command("wifi", cmd_wifi, "give the clock your Wi-Fi over USB")
-    sub.add_argument("--ssid", required=True, help="the name of the Wi-Fi (2.4 GHz)")
+    sub.add_argument("--ssid", help="the name of the Wi-Fi (2.4 GHz); without it, the clock looks for networks and you choose")
+    sub.add_argument("--scan", action="store_true", help="only list the networks the clock sees")
     sub.add_argument("--timeout", type=int, default=60)
     sub = command("verify", cmd_verify, "check the clock on the network, set its timezone and password", port=False)
     sub.add_argument("--host", help="elekstube-xxxxxx.local or the IP of the clock")

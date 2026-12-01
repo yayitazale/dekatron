@@ -172,5 +172,13 @@ class Commands(unittest.TestCase):
         self.assertFalse((ROOT / "backups").exists())
 
 
+
+class Networks(unittest.TestCase):
+    def test_a_scan_lists_each_network_once_the_strongest_first(self):
+        found = install.networks([["Home", "-70", "YES"], ["Cafe", "-50", "NO"], ["Home", "-60", "YES"], ["", "-40", "NO"], ["Odd", "x"]])
+        self.assertEqual(found, [("Cafe", -50, False), ("Home", -60, True), ("Odd", -100, False)])
+        self.assertEqual([install.bars(rssi) for rssi in (-50, -60, -70, -90)], ["[####]", "[###.]", "[##..]", "[#...]"])
+
+
 if __name__ == "__main__":
     unittest.main()
