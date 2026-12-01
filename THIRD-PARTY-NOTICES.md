@@ -39,3 +39,7 @@ The installer in the browser of the website (`docs/guide/browser.md`) bundles ve
 ## esptool
 
 `tools/install.py` runs [esptool](https://github.com/espressif/esptool) by Espressif Systems, under the GPL v2 or later, which it installs from PyPI and does not copy.
+
+## Monoton
+
+`themes/neon-drive/Monoton-Regular.woff` is the Monoton font by Vernon Adams, from [Fontsource](https://fontsource.org/fonts/monoton), under the SIL Open Font License 1.1, whose text is in `themes/neon-drive/Monoton-OFL.txt`. It is not modified; the digits of the Neon Drive clock face are drawn with it.
