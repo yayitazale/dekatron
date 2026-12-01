@@ -195,15 +195,17 @@ def yarn(draw, cx, cy, r, colors, turn):
 
 
 def countdown_end():
-    """Balls of yarn of every size pop up all over the six tubes with a bounce, one after another."""
+    """Balls of yarn pop up all over the six tubes with a bounce, stay a moment, and fall away one after another,
+    turning as they go."""
     rng = random.Random(11)
     total = 6 * FPS
     balls = []
-    for k in range(30):
+    for k in range(32):
         tube = k % 6 if k < 24 else rng.randrange(6)
-        r = rng.choice((14, 18, 22, 28, 36))
-        balls.append({"x": centre(tube) + rng.uniform(-(WIDTH / 2 - r - 8), WIDTH / 2 - r - 8), "y": rng.uniform(r + 10, HEIGHT - r - 14),
-                      "r": r, "start": k * 2 + rng.randrange(3), "colors": rng.choice(YARNS), "turn": rng.uniform(0, math.pi)})
+        r = rng.choice((14, 18, 22, 28, 34))
+        balls.append({"x": centre(tube) + rng.uniform(-(WIDTH / 2 - r - 8), WIDTH / 2 - r - 8), "y": rng.uniform(r + 10, HEIGHT - r - 40),
+                      "r": r, "start": round(k * 1.7) + rng.randrange(3), "hold": rng.randrange(10, 18),
+                      "colors": rng.choice(YARNS), "turn": rng.uniform(0, math.pi), "spin": rng.choice((-1, 1)) * rng.uniform(0.08, 0.16)})
     frames = []
     for n in range(total):
         image = night()
@@ -213,8 +215,10 @@ def countdown_end():
             if age < 0:
                 continue
             size = ball["r"] * spring(age / 12)
-            if size > 2:
-                yarn(draw, ball["x"], ball["y"], size, ball["colors"], ball["turn"])
+            fall = max(0, age - 12 - ball["hold"])  # frames since it let go
+            y = ball["y"] + 0.9 * fall * fall
+            if size > 2 and y - size < HEIGHT:
+                yarn(draw, ball["x"], y, size, ball["colors"], ball["turn"] + ball["spin"] * fall)
         frames.append(image)
     return frames
 
