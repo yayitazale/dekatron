@@ -8,7 +8,7 @@ The original firmware of the EleksTube IPS Gen2 is tied to the address (MAC) of 
 
 ## One command back
 
-The copy is written back with one command (`tools/install.py restore` will do it, with `esptool` underneath), and the clock is as it was. This has been tried on a real clock: the copy was written, the digest matched, and the original firmware worked.
+The copy is written back with one command, `python tools/install.py restore --backup <your copy>`, with `esptool` underneath, and the clock is as it was. It refuses a copy of another clock, or one that changed since it was made. This has been tried on a real clock: the copy was written, the digest matched, and the original firmware worked.
 
 ## If an update fails
 
