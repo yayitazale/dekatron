@@ -59,3 +59,7 @@ The installer in the browser of the website (`docs/guide/browser.md`) bundles ve
 ## Righteous
 
 `themes/surf/Righteous-Regular.woff` is Righteous by Astigmatic, from [Fontsource](https://fontsource.org/fonts/righteous), under the SIL Open Font License 1.1, whose text is in `themes/surf/Righteous-OFL.txt`. It is not modified; the digits of the Surf clock face are drawn with it.
+
+## Staatliches
+
+`themes/off-road/Staatliches-Regular.woff` is Staatliches by The Staatliches Project Authors, from [Fontsource](https://fontsource.org/fonts/staatliches), under the SIL Open Font License 1.1, whose text is in `themes/off-road/Staatliches-OFL.txt`. It is not modified; the digits of the Off Road clock face are drawn with it.
