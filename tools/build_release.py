@@ -15,8 +15,9 @@ to --out:
   SHA256SUMS
 
 and to --site, the folder that the website is built from: versions.json, which the page of the clock reads to tell
-that there is a newer firmware, and a copy of the .ota.bin files, because the downloads of the release page of
-GitHub do not allow a browser to read them from another site (see web/update.js). Every file is checked with
+that there is a newer firmware and the installers read to find the factory image, and a copy of the .ota.bin and
+.factory.bin files, because the downloads of the release page of GitHub do not allow a browser to read them from
+another site (see web/update.js and the installer in the browser). Every file is checked with
 tools/check_bin.py first, and nothing is written if one is wrong.
 """
 
@@ -87,10 +88,13 @@ def build(version, firmware, themes, out, site, today, changelog=""):
     release_dir.mkdir(parents=True, exist_ok=True)
     entries = {}
     for profile, (ota, factory) in gathered.items():
-        (out / f"dekatron-{version}-{profile}.factory.bin").write_bytes(factory_image(factory, store))
-        (out / f"dekatron-{version}-{profile}.ota.bin").write_bytes(ota)
-        (release_dir / f"dekatron-{version}-{profile}.ota.bin").write_bytes(ota)
-        entries[profile] = {"url": f"{SITE_URL}firmware/v{version}/dekatron-{version}-{profile}.ota.bin", "sha256": sha256(ota)}
+        image = factory_image(factory, store)
+        base = f"{SITE_URL}firmware/v{version}/dekatron-{version}-{profile}"
+        for name, data in ((f"dekatron-{version}-{profile}.factory.bin", image), (f"dekatron-{version}-{profile}.ota.bin", ota)):
+            (out / name).write_bytes(data)
+            (release_dir / name).write_bytes(data)
+        entries[profile] = {"url": f"{base}.ota.bin", "sha256": sha256(ota),
+                            "factory": {"url": f"{base}.factory.bin", "sha256": sha256(image)}}
     for path in theme_files:
         shutil.copy2(path, out / path.name)
 

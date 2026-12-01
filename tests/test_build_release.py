@@ -89,6 +89,11 @@ class BuildReleaseTest(unittest.TestCase):
             self.assertEqual(full["url"], "https://yayitazale.github.io/dekatron/firmware/v0.2.0/dekatron-0.2.0-full.ota.bin")
             copy = site / "firmware" / "v0.2.0" / "dekatron-0.2.0-full.ota.bin"
             self.assertEqual(hashlib.sha256(copy.read_bytes()).hexdigest(), full["sha256"])
+            # The installers read the factory image from the site, which a browser can download.
+            self.assertEqual(full["factory"]["url"], "https://yayitazale.github.io/dekatron/firmware/v0.2.0/dekatron-0.2.0-full.factory.bin")
+            copy = site / "firmware" / "v0.2.0" / "dekatron-0.2.0-full.factory.bin"
+            self.assertEqual(copy.read_bytes(), factory)
+            self.assertEqual(hashlib.sha256(factory).hexdigest(), full["factory"]["sha256"])
 
     def test_what_the_page_of_the_clock_reads_is_what_it_accepts(self):
         # The same rules as web/update.js: a newer version, an https address and a 64-digit checksum.
