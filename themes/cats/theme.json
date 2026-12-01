@@ -6,7 +6,6 @@
   "fps": 15,
   "builder": "draw.py",
   "face": {
-    "name": "Cats",
     "description": "Fredoka in cocoa on a cream card with cat ears"
   }
 }

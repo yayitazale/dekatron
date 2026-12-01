@@ -7,7 +7,7 @@ const base = process.env.DOCS_BASE ?? '/dekatron/';
 // of its own that tools/build_site.py builds, and public/themes/ is built by tools/build_themes.py.
 export default defineConfig({
   title: 'Dekatron',
-  description: 'Open firmware for the EleksTube IPS Gen2 clock: a web page in the clock, themes that cross the six tubes, clock faces, and updates over the air. Installed by an AI assistant.',
+  description: 'Open firmware for the EleksTube IPS Gen2 clock: a web page in the clock, themes that cross the six tubes with digits to match, and updates over the air. Installed by an AI assistant.',
   lang: 'en-GB',
   base,
   cleanUrls: true,
@@ -43,7 +43,7 @@ export default defineConfig({
         ],
       },
       {
-        text: 'Themes and faces',
+        text: 'Themes',
         items: [
           { text: 'Gallery', link: '/themes' },
           { text: 'The creator', link: '/create/' },
@@ -64,7 +64,7 @@ export default defineConfig({
     editLink: { pattern: `${repo}/edit/main/docs/:path`, text: 'Edit this page on GitHub' },
     search: { provider: 'local' },
     footer: {
-      message: 'Code under the GNU GPL v3 or later, themes and faces under CC BY-SA 4.0. Compatible with the EleksTube IPS clocks, with no affiliation with EleksTube.',
+      message: 'Code under the GNU GPL v3 or later, themes under CC BY-SA 4.0. Compatible with the EleksTube IPS clocks, with no affiliation with EleksTube.',
       copyright: 'Copyright © 2026 Joseba Egia and Dekatron contributors',
     },
   },

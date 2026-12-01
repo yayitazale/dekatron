@@ -6,7 +6,6 @@
   "fps": 15,
   "builder": "draw.py",
   "face": {
-    "name": "Material",
     "description": "Poppins ExtraBold in the dark tone of a pastel pill, a color for each digit"
   }
 }

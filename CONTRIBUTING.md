@@ -91,6 +91,6 @@ To build the firmware, install [ESPHome](https://esphome.io), copy `firmware/sec
   SPDX-License-Identifier: GPL-3.0-or-later
   ```
 
-- **Themes and clock faces** (the art) are under [CC BY-SA 4.0](themes/LICENSE). Each one says its author and `license` in its own information block, and the gallery only takes those with `CC-BY-SA-4.0`. Draw your own pictures: do not copy characters, logos or brands.
+- **Themes** (the art, digits included) are under [CC BY-SA 4.0](themes/LICENSE). Each one says its author and `license` in its own information block, and the gallery only takes those with `CC-BY-SA-4.0`. Draw your own pictures: do not copy characters, logos or brands.
 
 By contributing you agree that your code is licensed under the GPL v3 or later and your themes under CC BY-SA 4.0.

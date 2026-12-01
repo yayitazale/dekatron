@@ -1,26 +1,29 @@
 # Copyright (c) 2026 Joseba Egia and Dekatron contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Make a theme file from your own animations.
+"""Make a theme file from your own face and animations.
 
 Usage:
-  python tools/make_theme.py surf.theme.bin --name Surf --author "Your name" --license CC-BY-SA-4.0 \\
-      --boot boot.gif --connecting waiting.gif --online connected.gif --countdown_end finale.gif
+  python tools/make_theme.py surf.theme.bin --name Surf --author "Your name" --license CC-BY-SA-4.0 \
+      --font MyFont.ttf --color "#00ff66" \
+      --boot boot.gif --screensaver waves.mp4 --countdown_end finale.gif
 
-A theme is four animations that the clock always needs: boot (when it starts), connecting (while it looks
-for the Wi-Fi), online (when it connects) and countdown_end (when a countdown ends). Each one can be an
-animated GIF, WebP or PNG, a video (needs ffmpeg on the PATH) or a folder of numbered pictures. The picture
-is one strip that crosses the six tubes: 1370 x 240 pixels, tube 5 on the left, with 112 pixels between
-tubes that are never shown. Other sizes are scaled to fill the strip and cropped.
+A theme is the whole look of the clock: a face, the ten digits it shows on the tubes, and three animations,
+boot (when it starts), screensaver (played over and over while the screensaver is on, so make it loop without
+a jump) and countdown_end (when a countdown ends). The face comes from a font (--font, with --color, --size,
+--glow and --background) or from a folder with one picture per digit, 0.png to 9.png (--face). Each animation
+can be an animated GIF, WebP or PNG, a video (needs ffmpeg on the PATH) or a folder of numbered pictures. The
+picture is one strip that crosses the six tubes: 1370 x 240 pixels, tube 5 on the left, with 112 pixels
+between tubes that are never shown. Other sizes are scaled to fill the strip and cropped.
 
-The tool stores only what changes between frames, with one palette of 255 colors for the four animations,
-and can give each tube's light the color of its picture. It checks the result with tools/check_bin.py and
-prints the problems, if any. In the page of the clock, Change theme takes the file in place of the theme of
-the clock and keeps the faces. See docs/making-bins.md.
+The tool stores only what changes between frames, with one palette of 255 colors for the animations, and can
+give each tube's light the color of its picture. It checks the result with tools/check_bin.py and prints the
+problems, if any. In the page of the clock, Files takes the file in place of the theme of the clock. See
+docs/making-bins.md.
 
-To change some animations of a theme you have, give it with --base and only the animations to change:
-  python tools/make_theme.py surf2.theme.bin --base surf.theme.bin --online new-online.mp4
-The others, the name, the author, the license and the description come from the base; any of them given
-here wins.
+To change part of a theme you have, give it with --base and only what to change:
+  python tools/make_theme.py surf2.theme.bin --base surf.theme.bin --screensaver new-waves.mp4
+The rest, the face, the name, the author, the license and the description come from the base; anything
+given here wins.
 """
 
 import argparse
@@ -28,8 +31,10 @@ import sys
 from pathlib import Path
 
 import check_bin
-from make_clips import CANVAS_WIDTH, HEIGHT, THEME_ROLES, REGION_BYTES, build_library, cover, read_frames
+from convert import encode_jpeg, fit_image, load_face
 from extract_theme import read_theme
+from make_clips import CANVAS_WIDTH, HEIGHT, REGION_BYTES, THEME_ROLES, build_theme, cover, read_frames
+from make_face import add_font_options, font_digits
 from make_scenes import build_palette, encode_scene
 
 MAX_FRAMES = 450  # 30 seconds at 15 fps
@@ -43,20 +48,30 @@ def load_canvases(path, fps):
     return [cover(frame, CANVAS_WIDTH, HEIGHT) for frame in frames]
 
 
-def build_theme_library(name, info, paths, fps=15, lights=True, report=print, kept=None):
-    """Makes the theme file from one animation for each role. Gives (library, [(role, canvases)]).
+def face_jpegs(pictures):
+    """The ten digits as the clock stores them, from ten pictures of any size."""
+    if len(pictures) != 10:
+        raise ValueError(f"A face has ten digits, and this one has {len(pictures)}")
+    return [encode_jpeg(fit_image(picture)) for picture in pictures]
 
-    kept has (fps, canvases) for the roles that come from another theme (--base) and keep their own speed."""
+
+def build_theme_library(name, info, face, paths, fps=15, lights=True, report=print, kept=None):
+    """Makes the theme file from its face, as ten JPEGs, and one animation for each role. Gives
+    (library, [(role, canvases)]).
+
+    kept has (fps, canvases) for the roles that come from elsewhere (another theme, or a script that draws
+    them) and keep their own speed."""
     kept = kept or {}
     made = [(role, *(kept[role] if role not in paths else (fps, load_canvases(paths[role], fps)))) for role in THEME_ROLES]
     entries = build_palette([canvases for _, _, canvases in made])
-    clips = []
+    clips = {}
     for role, speed, canvases in made:
         scene = encode_scene(canvases, entries, lights=lights)
         size = len(scene.palette) + sum(map(len, scene.records)) + sum(map(len, scene.blobs))
         report(f"{role}: {len(canvases)} frames at {speed} fps, {size} bytes" + ("" if role in paths else " (kept)"))
-        clips.append((role, speed, scene))
-    return build_library(clips, theme=(name, info)), [(role, canvases) for role, _, canvases in made]
+        clips[role] = (speed, scene)
+    report(f"face: {sum(map(len, face))} bytes")
+    return build_theme(name, info, face, clips), [(role, canvases) for role, _, canvases in made]
 
 
 def main():
@@ -67,6 +82,10 @@ def main():
     parser.add_argument("--author")
     parser.add_argument("--license", help='for the gallery of the project: "CC-BY-SA-4.0"')
     parser.add_argument("--description")
+    face = parser.add_mutually_exclusive_group()
+    face.add_argument("--face", type=Path, metavar="FOLDER", help="the digits, as 0.png to 9.png in a folder")
+    face.add_argument("--font", type=Path, help="draw the digits from a .ttf, .otf or .woff file")
+    add_font_options(parser)
     for role in THEME_ROLES:
         parser.add_argument(f"--{role}", type=Path, metavar="FILE", help=f"animation for {role}")
     parser.add_argument("--fps", type=int, default=15, help=f"frames per second, 1 to {MAX_FPS} (default 15)")
@@ -77,13 +96,15 @@ def main():
         parser.error(f"--fps takes 1 to {MAX_FPS}")
 
     paths = {role: getattr(args, role) for role in THEME_ROLES if getattr(args, role)}
-    base_name, base_info, kept = "", {}, {}
+    base_name, base_info, base_face, kept = "", {}, None, {}
     if args.base:
         try:
-            base_name, base_info, kept = read_theme(args.base.read_bytes())
+            base_name, base_info, base_face, kept = read_theme(args.base.read_bytes())
         except (ValueError, OSError) as error:
             sys.exit(f"{args.base}: {error}")
     missing = [f"--{role}" for role in THEME_ROLES if role not in paths and role not in kept]
+    if not (args.face or args.font or base_face):
+        missing.insert(0, "--face or --font")
     if missing:
         parser.error(f"give {', '.join(missing)}, or --base with a theme to keep them from")
     name = args.name or base_name
@@ -97,7 +118,13 @@ def main():
     if lacking:
         parser.error(f"give {', '.join(lacking)}")
     try:
-        library, _ = build_theme_library(name, info, paths, args.fps, not args.no_lights, kept=kept)
+        if args.face:
+            face = load_face(args.face)
+        elif args.font:
+            face = face_jpegs(font_digits(args.font, args.color, args.background, args.size, args.glow))
+        else:
+            face = base_face
+        library, _ = build_theme_library(name, info, face, paths, args.fps, not args.no_lights, kept=kept)
     except (ValueError, OSError) as error:
         sys.exit(str(error))
 

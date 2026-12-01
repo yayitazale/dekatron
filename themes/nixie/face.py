@@ -1,9 +1,9 @@
 # Copyright (c) 2026 Joseba Egia and Dekatron contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The pictures this file draws are part of the Nixie face, under CC BY-SA 4.0 (themes/LICENSE).
-"""A clock face like a real Nixie tube: the digit is a glowing orange wire, the other nine cathodes stand dark behind
-it, and the anode mesh is in front. The digits are Exo 2 (The Exo 2 Project Authors, SIL Open Font License,
-Exo2-OFL.txt). tools/build_themes.py calls face()."""
+"""The face built into the firmware, like a real Nixie tube: the digit is a glowing orange wire, the other nine
+cathodes stand dark behind it, and the anode mesh is in front. The digits are Exo 2 (The Exo 2 Project Authors, SIL
+Open Font License, Exo2-OFL.txt). tools/make_faces.py calls face()."""
 
 from pathlib import Path
 

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Exercises the HTTP API of a real clock, which tests/ cannot do without one.
 
-Usage: python tools/check_api.py HOST STORE_FILE [REPORT_FILE]
+Usage: python tools/check_api.py HOST THEME_FILE [REPORT_FILE]
 
-It replaces the store of the clock with STORE_FILE and changes its timezone, so use a clock that is
+It replaces the theme of the clock with THEME_FILE and changes its timezone, so use a clock that is
 not in service. Needs aioesphomeapi, which ESPHome installs, as the reference for the timezones.
 """
 import base64
@@ -57,7 +57,7 @@ check("info is public", status == 200 and info.get("product") == "dekatron", inf
 
 status, state, _ = call("GET", "/api/state")
 check("state answers", status == 200 and "store" in state, state["store"])
-print("   free heap", state["free_heap"], "largest", state["largest_block"], "faces", state["faces"], flush=True)
+print("   free heap", state["free_heap"], "largest", state["largest_block"], "theme", state["store"]["theme"], flush=True)
 
 status, error, _ = call("POST", "/api/stop", headers={"X-Dekatron": ""})
 check("post without X-Dekatron header is refused", status == 400, (status, error))
@@ -71,9 +71,11 @@ connection.close()
 status, error, _ = call("GET", "/api/nothing")
 check("unknown call is 404", status == 404, (status, error))
 
-# Upload while an effect is drawing.
-status, played, _ = call("POST", "/api/play", {"type": "effect", "name": "matrix", "duration": 40})
-check("play matrix", status == 200, (status, played))
+# Upload while a countdown is drawing.
+status, played, _ = call("POST", "/api/countdown", {"seconds": 40})
+check("countdown starts", status == 200, (status, played))
+status, refused, _ = call("POST", "/api/countdown", {"seconds": 0})
+check("a countdown of 0 s is refused", status == 422, (status, refused))
 time.sleep(2)
 status, state, _ = call("GET", "/api/state")
 print("   animation", state["animation"], flush=True)
@@ -85,8 +87,8 @@ if status == 200:
           f"= {frames / (ms / 1000):.1f} fps, round trip {took:.1f} s", flush=True)
 status, state, _ = call("GET", "/api/state")
 check("store is ready", state["store"]["ready"] is True, state["store"])
-check("faces include the uploaded one", state["faces"][-1] == "Neon", state["faces"])
-check("clips listed", [c["name"] for c in state["clips"]] == ["boot", "connecting", "online", "countdown_end"], state["clips"])
+check("the theme is the uploaded one", state["store"]["theme"] != "", state["store"])
+check("no faces or clips listed any more", "faces" not in state and "clips" not in state, sorted(state))
 print("   free heap after", state["free_heap"], "largest", state["largest_block"], flush=True)
 
 status, downloaded, took = call("GET", "/api/store")
@@ -210,7 +212,7 @@ status, answer, _ = call("POST", "/api/firmware", bytes([0xE9]) * 300000, passwo
 check("an invalid image is refused as firmware", status == 422, (status, answer))
 status, answer, _ = call("POST", "/api/firmware", b"abc", password="wrong")
 check("firmware needs the password", status == 401, (status, answer))
-status, answer, _ = call("POST", "/api/play", b"x" * 2000, headers={"Content-Type": "text/plain"}, password="correct horse")
+status, answer, _ = call("POST", "/api/countdown", b"x" * 2000, headers={"Content-Type": "text/plain"}, password="correct horse")
 check("an oversized body is refused", status == 422, (status, answer))
 status, answer, _ = call("POST", "/api/settings", {"boot_animation": True}, password="correct horse")
 check("settings with the password work", status == 200, (status, answer))

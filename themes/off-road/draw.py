@@ -93,7 +93,7 @@ def boot():
     return frames
 
 
-def connecting():
+def screensaver():
     """The ground rolls by under the 4x4 in the third tube; it bounces over the bumps and leaves dust behind."""
     total = 6 * FPS
     frames = []
@@ -112,36 +112,6 @@ def connecting():
             color = tuple(round(d + (c - d) * (1 - age / 15)) for c, d in zip(DUST, DUSK))
             draw.ellipse((px - r, py - r, px + r, py + r), fill=color)
         truck(draw, x, ground(x, shift) - bounce, slope(x, shift))
-        frames.append(image)
-    return frames
-
-
-def online():
-    """The 4x4 speeds up a hill, jumps over the crest, lands and drives off to the right."""
-    total = 4 * FPS
-    ramp = [(x, 200 - 70 * math.exp(-((x - centre(2) - 40) / 120) ** 2)) for x in range(0, STRIP + 6, 6)]
-
-    def level(x):
-        return 200 - 70 * math.exp(-((x - centre(2) - 40) / 120) ** 2)
-
-    frames = []
-    for n in range(total):
-        t = n / total
-        image = Image.new("RGB", (STRIP, HEIGHT), DUSK)
-        draw = ImageDraw.Draw(image)
-        draw.polygon(ramp + [(STRIP, HEIGHT), (0, HEIGHT)], fill=EARTH)
-        draw.line(ramp, fill=SAND, width=2)
-        x = -80 + (STRIP + 200) * t ** 1.2
-        crest = centre(2) + 40
-        air = 0.0
-        if crest < x < crest + 300:  # in the air after the crest
-            u = (x - crest) / 300
-            air = math.sin(math.pi * u) * 50
-        y = min(level(x), level(crest) + (x - crest) * 0.15 if x > crest else level(x)) - air
-        tilt = slope_of(level, x) if air == 0 else -0.15 + 0.3 * ((x - crest) / 300)
-        truck(draw, x, y + 2, tilt)
-        if air == 0 and x > crest + 300 and x < crest + 340:  # a puff where it lands
-            draw.ellipse((x - 70, y - 24, x - 40, y), fill=DUST)
         frames.append(image)
     return frames
 
@@ -179,7 +149,7 @@ def countdown_end():
 
 def animations():
     """{role: frames of the whole strip}, at FPS."""
-    return {"boot": boot(), "connecting": connecting(), "online": online(), "countdown_end": countdown_end()}
+    return {"boot": boot(), "screensaver": screensaver(), "countdown_end": countdown_end()}
 
 
 def face():

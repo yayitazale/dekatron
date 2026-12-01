@@ -1,9 +1,8 @@
 // Copyright (c) 2026 Joseba Egia and Dekatron contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Makes a clock face in the browser: ten pictures of 135 x 240 pixels, one per digit, drawn from a font or taken
-// from ten images of the user, with its author and license. The result is a .face.bin that the Files tab of the
-// page of the clock takes. Nothing leaves the computer, except that a font of the list is fetched from
-// the internet, which tells nobody what you make.
+// The digits of a theme, made in the browser: ten pictures of 135 x 240 pixels, one per digit, drawn from a font or
+// taken from ten images of the user. The creator puts them in the theme file with its animations. Nothing leaves the
+// computer, except that a font of the list is fetched from the internet, which tells nobody what you make.
 const DekatronFaces = (() => {
   const WIDTH = 135;
   const HEIGHT = 240;
@@ -99,39 +98,16 @@ const DekatronFaces = (() => {
     });
   }
 
-  // The card to make a face. `ui` has what the page already has: h, toast, card and Store.
-  function build({ h, toast, card, Store }) {
-    const name = h("input", { type: "text", maxlength: 15, placeholder: "Name of the face", class: "grow", "aria-label": "Name" });
-    const author = h("input", { type: "text", maxlength: 40, placeholder: "Your name (optional)", class: "grow", "aria-label": "Author" });
-    const license = h("input", { type: "text", maxlength: 40, value: "CC-BY-SA-4.0", class: "grow", "aria-label": "License" });
-    const about = h("input", { type: "text", maxlength: 160, placeholder: "A line about it (optional)", class: "grow", "aria-label": "Description" });
-    const result = h("div", {});
+  // The part of the creator that makes the digits. `ui` has what the page already has: h and toast. Gives
+  // { element, digits }, where digits() resolves to the ten JPEG byte strings, or fails with what is missing.
+  function build({ h, toast }) {
     const body = h("div", { style: "margin-top:14px" });
     // What each source gives: a function that makes the ten JPEG byte strings, or null while it cannot.
     let source = null;
 
-    async function create() {
-      result.replaceChildren();
-      const faceName = name.value.trim();
-      if (!faceName) return toast("Give the face a name", true);
-      if (!source) return toast("Choose a font or ten images first", true);
-      try {
-        const images = await source();
-        const info = {};
-        if (author.value.trim()) info.author = author.value.trim();
-        if (license.value.trim()) info.license = license.value.trim();
-        if (about.value.trim()) info.description = about.value.trim();
-        const bytes = Store.build([Store.face(faceName, images, info)]);
-        const report = Store.checkBin(bytes);
-        if (!report.ok) throw new Error(report.problems[0].message);
-        const link = h("a", { class: "btn primary", href: URL.createObjectURL(new Blob([bytes])), download: `${faceName}.face.bin` }, `Download ${faceName}.face.bin`);
-        result.replaceChildren(
-          h("p", {}, `Ready: ${Math.round(bytes.length / 1024)} KB.`),
-          h("p", { class: "muted" }, "On the page of your clock, open Files and upload this file. It says what the file is before it changes anything, and it goes into a free slot or replaces a face you choose."),
-          h("div", { class: "row" }, link));
-      } catch (error) {
-        toast(error.message, true);
-      }
+    async function digits() {
+      if (!source) throw new Error("Choose a font or ten images for the digits");
+      return source();
     }
 
     // ---- from ten images ----
@@ -220,7 +196,7 @@ const DekatronFaces = (() => {
         h("div", { class: "row" }, h("span", { class: "muted" }, "Size"), size, h("span", { class: "muted" }, "Glow"), glow),
         h("div", { class: "row" }, h("span", { class: "muted" }, "Digits"), color, h("span", { class: "muted" }, "Background"), back),
         h("p", { class: "muted", style: "margin-top:14px" }, "Preview"), strip, tubes,
-        h("p", { class: "muted", style: "margin-top:14px" }, "The fonts come from Fontsource, with free licenses, and load from the internet into your browser. A font file of your own is only used here. Check that its license lets you share a face made from it."));
+        h("p", { class: "muted", style: "margin-top:14px" }, "The fonts come from Fontsource, with free licenses, and load from the internet into your browser. A font file of your own is only used here. Check that its license lets you share a theme made with it."));
     }
 
     const modes = { font: fontPanel, images: imagesPanel };
@@ -232,15 +208,10 @@ const DekatronFaces = (() => {
     for (const [key, label] of [["font", "From a font"], ["images", "From ten images"]]) {
       buttons[key] = h("button", { class: "btn mode", onclick: () => choose(key) }, label);
     }
-    const box = card("Create a clock face",
-      h("p", { class: "muted" }, "A face is ten pictures, one per digit, fitted to the 135 × 240 tubes. Draw them from a font, or bring ten images. The clock holds up to five faces, one of them built into the firmware."),
-      h("div", { class: "row" }, name), h("div", { class: "row" }, author),
-      h("div", { class: "row" }, h("span", { class: "muted" }, "License"), license), h("div", { class: "row" }, about),
-      h("div", { class: "row", style: "margin-top:14px" }, buttons.font, buttons.images), body,
-      h("div", { class: "row", style: "margin-top:14px" }, h("button", { class: "btn primary", onclick: create }, "Create")),
-      result);
+    const element = h("div", {},
+      h("div", { class: "row" }, buttons.font, buttons.images), body);
     choose("font");
-    return box;
+    return { element, digits };
   }
 
   return { build, renderDigits, imageToJpeg, FONTS };

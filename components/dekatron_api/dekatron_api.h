@@ -23,11 +23,11 @@ namespace dekatron_api {
 //
 //   GET  /          the web page of the clock, which uses everything below
 //   GET  /api/info      who this is, without any detail
-//   GET  /api/state     the state of the clock, its settings, and the faces and clips it has
+//   GET  /api/state     the state of the clock, its settings and the theme it has
 //   GET  /api/store     the store as it is in flash
-//   POST /api/store     replaces the store with the body, which is a file made by make_clips.py
-//   POST /api/play      starts an animation, with the JSON of the MQTT play topic
-//   POST /api/stop      stops it
+//   POST /api/store     replaces the theme with the body, a .theme.bin
+//   POST /api/countdown {"seconds": 300} starts a countdown
+//   POST /api/stop      stops what is playing, such as a countdown
 //   POST /api/settings  {"timezone": "CET-1CEST,M3.5.0,M10.5.0/3", "boot_animation": true}
 //   POST /api/password  {"password": "..."}, and an empty one removes it
 //   POST /api/controls  the switches, sliders and lights of the clock, see docs/api.md
@@ -56,7 +56,7 @@ class DekatronApi : public Component, public AsyncWebHandler {
   bool isRequestHandlerTrivial() const override { return false; }
 
  protected:
-  enum class Route : uint8_t { NONE, WEB, INFO, STATE, STORE_GET, STORE_POST, PLAY, STOP, SETTINGS, PASSWORD, CONTROLS, FIRMWARE };
+  enum class Route : uint8_t { NONE, WEB, INFO, STATE, STORE_GET, STORE_POST, COUNTDOWN, STOP, SETTINGS, PASSWORD, CONTROLS, FIRMWARE };
 
   Route route_(AsyncWebServerRequest *request) const;
   int precheck_(AsyncWebServerRequest *request, Route route);
@@ -69,7 +69,7 @@ class DekatronApi : public Component, public AsyncWebHandler {
   void send_state_(AsyncWebServerRequest *request);
   void send_store_(AsyncWebServerRequest *request);
   void finish_store_(AsyncWebServerRequest *request);
-  void play_(AsyncWebServerRequest *request);
+  void start_countdown_(AsyncWebServerRequest *request);
   void change_settings_(AsyncWebServerRequest *request);
   void change_password_(AsyncWebServerRequest *request);
   void change_controls_(AsyncWebServerRequest *request);

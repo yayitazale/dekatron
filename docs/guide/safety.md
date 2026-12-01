@@ -14,7 +14,7 @@ The copy is written back with one command, `python tools/install.py restore --ba
 
 - A new firmware that does not start is dropped, and the clock goes back to the previous one by itself.
 - A firmware is only accepted with a **password** set on the clock, and every file is checked by the page and by the clock before it is used.
-- A file for the clock that is damaged is refused before anything is erased. A damaged theme or face that only shows at the end of the upload is also refused, which is why every dialog offers a **backup first**.
+- A file for the clock that is damaged is refused before anything is erased. A damaged theme that only shows at the end of the upload is also refused, which is why the page offers to **download the current theme first**.
 
 ::: tip After an update, do not reset the clock for a minute
 The firmware is confirmed as good a little after it starts. A reset or a USB flash right after an over-the-air update counts as a failed start and the clock goes back to the old firmware without an error.
@@ -26,6 +26,6 @@ Nothing, from the clock. The page of the clock asks this site for a static `vers
 
 ## Open
 
-The code is under the [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) or later, and themes and faces under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Read it, change it, and share your changes the same way.
+The code is under the [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) or later, and the themes under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Read it, change it, and share your changes the same way.
 
 Dekatron is compatible with the EleksTube IPS clocks and has no affiliation with EleksTube. You use it at your own risk, as with any firmware you flash yourself.

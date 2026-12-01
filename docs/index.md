@@ -4,7 +4,7 @@ layout: home
 hero:
   name: Dekatron
   text: Six little screens, your own clock.
-  tagline: Open firmware for the EleksTube IPS Gen2 clock. A web page in the clock, themes that cross the six tubes, faces from any font, and updates over the air. You install it by pasting a prompt into an AI assistant.
+  tagline: Open firmware for the EleksTube IPS Gen2 clock. A web page in the clock, themes that cross the six tubes with digits to match, a screensaver for Home Assistant, and updates over the air. You install it by pasting a prompt into an AI assistant.
   image:
     src: /logo.svg
     alt: Dekatron
@@ -23,13 +23,13 @@ hero:
 features:
   - icon: 🌐
     title: A page in the clock
-    details: Open the clock in a browser on your phone. Brightness, lights, night mode, faces and a countdown, and one place to upload files and keep a backup.
+    details: Open the clock in a browser on your phone. Brightness, lights, night mode, the screensaver and a countdown, and one place to upload a theme and keep a copy.
   - icon: 🎞️
     title: Themes across six tubes
-    details: Four animations (startup, connecting, connected, end of a countdown) that cross all six screens, with lights that take the color of the picture.
+    details: Digits in a font that goes with three animations (startup, screensaver, end of a countdown) that cross all six screens, with lights that take the color of the picture.
   - icon: 🔤
-    title: Faces from any font
-    details: Pick a free font or bring your own, choose the color and the glow, and the creator makes the ten digits. Up to five faces on the clock.
+    title: Digits from any font
+    details: Pick a free font or bring your own, choose the color and the glow, and the creator makes the ten digits of your theme.
   - icon: 🤖
     title: Installed by an AI
     details: Paste one prompt into an assistant with a terminal. It copies your flash first, asks what it needs, writes the firmware and checks that the clock answers.
@@ -57,5 +57,5 @@ The first public release is not out yet. The firmware, the page of the clock, th
 
 1. **Install** with an AI assistant, or from the browser. It copies the original flash first. [Install →](/guide/getting-started)
 2. **Use** the page of the clock for the controls, and **Files** to upload what you make. [Using the clock →](/guide/using)
-3. **Make** themes and faces in the [creator](/creator/index.html){target="_self"}, from the [command line](/making-bins), or by asking an [AI](/create/ai). Upload the file to the clock.
+3. **Make** themes in the [creator](/creator/index.html){target="_self"}, from the [command line](/making-bins), or by asking an [AI](/create/ai). Upload the file to the clock.
 4. **Update** from the same page: it tells you when there is a newer firmware. [Updating →](/guide/updating)

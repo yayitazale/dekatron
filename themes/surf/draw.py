@@ -58,7 +58,7 @@ def boot():
     return frames
 
 
-def connecting():
+def screensaver():
     """Three lines of swell roll across the six tubes; the loop comes back exactly."""
     total = 6 * FPS
     frames = []
@@ -84,30 +84,6 @@ def surfer(draw, x, y, lean=0.0):
     shoulder = (head[0] - 2, head[1] + 17)
     draw.line((shoulder[0], shoulder[1], shoulder[0] - 30, shoulder[1] + 6 - lean * 6), fill=FOAM, width=5)
     draw.line((shoulder[0], shoulder[1], shoulder[0] + 28, shoulder[1] - 8 + lean * 6), fill=FOAM, width=5)
-
-
-def online():
-    """A wave rises and runs across the tubes with a surfer on its crest, then the sea settles."""
-    total = 4 * FPS
-    frames = []
-    for n in range(total):
-        t = n / total
-        image = sea()
-        draw = ImageDraw.Draw(image)
-        crest = -80 + (STRIP + 160) * t
-        height = 70 * math.sin(math.pi * min(1.0, t * 1.1))
-
-        def level(x):
-            return 200 - height * math.exp(-((x - crest) / 160) ** 2)
-
-        points = [(x, level(x)) for x in range(0, STRIP + 6, 6)]
-        draw.line(points, fill=FOAM, width=4)
-        draw.line([(x, y + 16) for x, y in points], fill=SWELL, width=3)
-        draw.line([(x, y + 30) for x, y in points], fill=OCEAN, width=3)
-        if 0 < crest < STRIP:
-            surfer(draw, crest + 20, level(crest + 20) - 2, lean=math.sin(n / 4))
-        frames.append(image)
-    return frames
 
 
 def countdown_end():
@@ -152,7 +128,7 @@ def countdown_end():
 
 def animations():
     """{role: frames of the whole strip}, at FPS."""
-    return {"boot": boot(), "connecting": connecting(), "online": online(), "countdown_end": countdown_end()}
+    return {"boot": boot(), "screensaver": screensaver(), "countdown_end": countdown_end()}
 
 
 def face():

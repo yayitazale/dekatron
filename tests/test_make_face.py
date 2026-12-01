@@ -6,12 +6,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
-import check_bin  # noqa: E402
+import make_face  # noqa: E402
+from convert import HEIGHT, WIDTH  # noqa: E402
 
 
 def font_file():
@@ -23,39 +24,25 @@ def font_file():
     return None
 
 
+@unittest.skipUnless(font_file(), "no font file found")
 class MakeFaceTest(unittest.TestCase):
-    def run_tool(self, output, *extra):
-        args = [sys.executable, str(ROOT / "tools" / "make_face.py"), str(output), "--name", "Test", "--author", "Tester",
-                "--license", "CC-BY-SA-4.0", "--gallery", *extra]
-        return subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
+    def test_the_ten_digits_of_a_font_fill_a_tube(self):
+        digits = make_face.font_digits(font_file(), color="#00ff66")
+        self.assertEqual(len(digits), 10)
+        self.assertTrue(all(digit.size == (WIDTH, HEIGHT) for digit in digits))
+        # The middle of an 8 is lit, in a green that the glow lightens.
+        red, green, blue = digits[8].getpixel((WIDTH // 2, HEIGHT // 2 - 40))
+        self.assertGreater(green, red)
 
-    def test_a_face_from_pictures_passes_the_checker(self):
+    def test_the_tool_writes_a_folder_that_make_theme_takes(self):
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name) / "digits"
-            folder.mkdir()
+            result = subprocess.run([sys.executable, str(ROOT / "tools" / "make_face.py"), str(folder), "--font", font_file()],
+                                    capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             for digit in range(10):
-                image = Image.new("RGB", (80, 120))
-                ImageDraw.Draw(image).text((20, 40), str(digit), fill=(255, 255, 255), font=ImageFont.load_default(40))
-                image.save(folder / f"{digit}.png")
-            output = Path(name) / "test.face.bin"
-            result = self.run_tool(output, "--images", str(folder))
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            report = check_bin.check(output.read_bytes(), gallery=True)
-            self.assertEqual((report.ok, report.type, report.name), (True, "face", "Test"))
-
-    @unittest.skipUnless(font_file(), "no font file found")
-    def test_a_face_from_a_font_passes_the_checker(self):
-        with tempfile.TemporaryDirectory() as name:
-            output = Path(name) / "test.face.bin"
-            result = self.run_tool(output, "--font", font_file(), "--color", "#00ff66")
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertTrue(check_bin.check(output.read_bytes(), gallery=True).ok)
-
-    def test_a_missing_picture_is_reported(self):
-        with tempfile.TemporaryDirectory() as name:
-            result = self.run_tool(Path(name) / "x.bin", "--images", name)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("digit 0", result.stderr)
+                with Image.open(folder / f"{digit}.png") as image:
+                    self.assertEqual(image.size, (WIDTH, HEIGHT))
 
 
 if __name__ == "__main__":

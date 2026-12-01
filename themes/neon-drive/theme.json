@@ -5,5 +5,7 @@
   "description": "A coast road at sunset in eighties neon: a rising sun, palms, a sports car and fireworks over the sea",
   "fps": 15,
   "builder": "draw.py",
-  "face": {"name": "Neon Drive", "description": "Monoton digits in neon over a sunset grid"}
+  "face": {
+    "description": "Monoton digits in neon over a sunset grid"
+  }
 }

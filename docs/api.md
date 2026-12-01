@@ -18,11 +18,11 @@ The clock speaks plain HTTP, so on a network you do not trust a password can be 
 |---|---|
 | `GET /` | The [web page](web.md) of the clock. Public |
 | `GET /api/info` | Who this is. Public: `product`, `api`, `name`, `auth` |
-| `GET /api/state` | State, settings, the faces and clips it has, the name of its theme, memory and store status, and `version`, the release of Dekatron it runs (from `VERSION`) |
-| `GET /api/store` | The store as it is in flash, a file of up to 1152 KB |
-| `POST /api/store` | Replaces the store with the body, as `application/octet-stream` |
-| `POST /api/play` | Starts an animation, with the JSON of the [MQTT play topic](../ha/README.md) |
-| `POST /api/stop` | Stops it |
+| `GET /api/state` | State, settings, the name of its theme, memory and store status, and `version`, the release of Dekatron it runs (from `VERSION`) |
+| `GET /api/store` | The theme as it is in flash, a file of up to 1152 KB |
+| `POST /api/store` | Replaces the theme with the body, a `.theme.bin`, as `application/octet-stream` |
+| `POST /api/countdown` | `{"seconds": 300}` starts a countdown of 1 to 3600 seconds |
+| `POST /api/stop` | Stops what is playing, such as a countdown |
 | `POST /api/settings` | Changes settings, see below |
 | `POST /api/controls` | Changes what the clock shows, see below |
 | `POST /api/firmware` | Replaces the firmware with the body (`firmware.ota.bin`), as `application/octet-stream`. Needs a password, answers `{"ok":true,"restart":true}` and restarts about a second and a half later |
@@ -35,8 +35,7 @@ Errors answer `{"error": "..."}` with a status of 400 (a missing header or empty
 `POST /api/settings` takes any of these in a JSON object. The answer says what the clock understood.
 
 - `timezone`: a POSIX timezone such as `CET-1CEST,M3.5.0,M10.5.0/3`. The clock has no table of named zones, so a client translates `Europe/Madrid` into its POSIX form first.
-- `boot_animation`: `false` skips the astronaut that plays when the clock starts.
-- `face`: the name of a clock face, from `faces` in `/api/state`.
+- `boot_animation`: `false` skips the animation of the theme that plays when the clock starts.
 
 Settings are kept across restarts.
 
@@ -51,30 +50,27 @@ Settings are kept across restarts.
  "leds": {"on": false, "color": "#ff0000", "brightness": 50, "effect": "None", "effects": ["None", "Pulse", "Rainbow"]}}
 ```
 
-- `brightness`: 5 to 100. `night.brightness`: 0 to 100. `night.start` and `night.end`: hours, 0 to 23.
+- `brightness`: 10 to 100. `night.brightness`: 0 to 100. `night.start` and `night.end`: hours, 0 to 23.
 - `transition`: `Off` or `Fade`.
 - `leds.color`: `#rrggbb`. `leds.brightness`: 1 to 100. `leds.effect`: one of `leds.effects`.
 - Turning the lights off (`"leds": {"on": false}`) does only that, and the rest of the same call is ignored.
-
-Clips with lights say `"leds": true` in `clips` of the state.
 
 ## Firmware
 
 `POST /api/firmware` is refused with 422 while the clock has no password, because a program must never be open to the whole network. The clock checks the image as it takes it, and a file that is not a firmware for it changes nothing. After a restart that does not come up the clock goes back to the previous firmware. `build` in `/api/state` tells which one is running.
 
-## Replacing the store
+## Replacing the theme
 
-The store is one file made by `tools/make_clips.py` (see its help). It holds up to four clock faces, and a **theme**: its name and data, and the four animations `boot`, `connecting`, `online` and `countdown_end` that the clock always needs. A new store replaces the whole previous one. A file with only a theme, such as the one `tools/make_scenes.py` writes, is what the Files tab of the page takes as a theme, keeping the faces. See [format.md](format.md).
+The store of the clock holds one **theme**: its name and data, its face (the ten digits) and the animations `boot`, `screensaver` and `countdown_end`. A theme file, made by `tools/make_theme.py`, `tools/build_themes.py` or the creator, replaces it whole. See [format.md](format.md).
 
 ```bash
 curl -X POST http://elekstube.local/api/store -H "X-Dekatron: 1" \
-     -H "Content-Type: application/octet-stream" --data-binary @store.bin
+     -H "Content-Type: application/octet-stream" --data-binary @space.theme.bin
 ```
 
 What to expect:
 
-- **It takes about 9 s** for the full 840 KB of the default theme, of which the flash is busy for 4.5 s. The tubes keep drawing, at about a sixth of their speed, and recover when it ends.
-- **A file that is not a store** is refused before anything is erased, and the current store stays.
+- **It takes about 9 s** for a theme of 840 KB, of which the flash is busy for 4.5 s. The tubes keep drawing, at about a sixth of their speed, and recover when it ends.
+- **A file that is not a theme of this version** is refused before anything is erased, and the current theme stays.
 - **A file that is damaged further in**, which only its checksum reveals at the end, is refused too, but by then the old store is gone. Check the file before sending it.
-- **A connection that breaks halfway** leaves the store empty. The clock gives up on it after 10 s, and a new upload then works.
-- The face built into the firmware, Nixie, is always available. The store adds up to four more, so a clock has five faces at most.
+- **A connection that breaks halfway** leaves the store empty, and the tubes show the digits built into the firmware, Nixie. The clock gives up on it after 10 s, and a new upload then works.

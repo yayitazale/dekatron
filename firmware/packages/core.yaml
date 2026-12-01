@@ -49,28 +49,44 @@ elekstube_ips:
   id: tubes
   time_id: rtc
   leds_id: leds
-  face_select_id: clock_face
 
 # What the physical buttons do. Any press first skips the animations after starting.
 script:
+  # Left and right lower and raise the brightness in use: the night one at night, the usual one otherwise.
   - id: press_left
     then:
       - if:
           condition:
             lambda: return !id(tubes).skip_startup();
           then:
-            - select.previous:
-                id: clock_face
-                cycle: true
+            - if:
+                condition:
+                  lambda: return id(tubes).is_night();
+                then:
+                  - number.decrement:
+                      id: night_brightness
+                      cycle: false
+                else:
+                  - number.decrement:
+                      id: display_brightness
+                      cycle: false
   - id: press_right
     then:
       - if:
           condition:
             lambda: return !id(tubes).skip_startup();
           then:
-            - select.next:
-                id: clock_face
-                cycle: true
+            - if:
+                condition:
+                  lambda: return id(tubes).is_night();
+                then:
+                  - number.increment:
+                      id: night_brightness
+                      cycle: false
+                else:
+                  - number.increment:
+                      id: display_brightness
+                      cycle: false
   - id: press_mode
     then:
       - if:
@@ -104,18 +120,6 @@ script:
       - lambda: |-
           global_preferences->reset();
           App.safe_reboot();
-
-button:
-  - platform: template
-    name: Play Animation
-    icon: mdi:play
-    on_press:
-      - lambda: id(tubes).play_effect(id(animation_select).active_index().value_or(0), id(animation_duration).state);
-  - platform: template
-    name: Stop Animation
-    icon: mdi:stop
-    on_press:
-      - lambda: id(tubes).stop_animation();
 
 switch:
   - platform: template
@@ -175,24 +179,13 @@ number:
     restore_value: true
     initial_value: 5
   - platform: template
-    name: Animation Duration
-    id: animation_duration
-    icon: mdi:timer-outline
-    unit_of_measurement: s
-    min_value: 1
-    max_value: 600
-    step: 1
-    optimistic: true
-    restore_value: true
-    initial_value: 10
-  - platform: template
     name: Display Brightness
     id: display_brightness
     icon: mdi:brightness-6
     unit_of_measurement: "%"
-    min_value: 5
+    min_value: 10
     max_value: 100
-    step: 5
+    step: 10
     optimistic: true
     restore_value: true
     initial_value: 100
@@ -206,7 +199,7 @@ number:
     unit_of_measurement: "%"
     min_value: 0
     max_value: 100
-    step: 5
+    step: 10
     optimistic: true
     restore_value: true
     initial_value: 20
@@ -243,19 +236,6 @@ number:
 
 select:
   - platform: template
-    name: Animation
-    id: animation_select
-    icon: mdi:animation-play
-    optimistic: true
-    restore_value: true
-    options:
-      - matrix
-      - glitch
-      - sweep
-      - pulse
-      - countdown
-    initial_option: matrix
-  - platform: template
     name: Digit Transition
     id: digit_transition
     icon: mdi:transition
@@ -267,22 +247,6 @@ select:
     initial_option: "Off"
     on_value:
       - lambda: id(tubes).set_transition(i);
-  - platform: template
-    name: Clock Face
-    id: clock_face
-    icon: mdi:clock-digital
-    optimistic: true
-    restore_value: true
-    # The clock replaces these with the faces it has, as its store changes.
-    options:
-      - Nixie
-      - Custom 1
-      - Custom 2
-      - Custom 3
-      - Custom 4
-    initial_option: Nixie
-    on_value:
-      - lambda: id(tubes).set_face(i);
   - platform: template
     name: Display Mode
     id: display_mode

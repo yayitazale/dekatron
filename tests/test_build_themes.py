@@ -13,18 +13,21 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import check_bin  # noqa: E402
 from make_clips import THEME_ROLES  # noqa: E402
-from test_make_theme import moving_square, save_gif  # noqa: E402
+from test_make_theme import moving_square, save_digits, save_gif  # noqa: E402
 
 
-def make_theme_folder(themes, name, license="CC-BY-SA-4.0", roles=THEME_ROLES):
+def make_theme_folder(themes, name, license="CC-BY-SA-4.0", roles=THEME_ROLES, face=True):
     folder = themes / name
     folder.mkdir(parents=True)
     sources = {}
     for number, role in enumerate(roles):
         save_gif(folder / f"{role}.gif", moving_square(6, color=(255, 30 * number, 40)))
         sources[role] = f"{role}.gif"
-    (folder / "theme.json").write_text(json.dumps({"name": name.title(), "author": "Tester", "license": license,
-                                                   "description": "Squares", "sources": sources}), encoding="utf-8")
+    config = {"name": name.title(), "author": "Tester", "license": license, "description": "Squares", "sources": sources}
+    if face:
+        save_digits(folder / "digits")
+        config["face"] = {"images": "digits"}
+    (folder / "theme.json").write_text(json.dumps(config), encoding="utf-8")
 
 
 def run(themes, out, *ids):
@@ -45,6 +48,27 @@ class BuildThemesTest(unittest.TestCase):
             self.assertEqual(entry["bytes"], len(data))
             self.assertTrue(check_bin.check(data, gallery=True).ok)
             self.assertTrue((out / entry["preview"]).read_bytes().startswith(b"GIF8"))
+            self.assertEqual((out / entry["face_preview"]).read_bytes()[1:4], b"PNG")
+
+    def test_a_theme_without_a_face_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as name:
+            themes = Path(name) / "themes"
+            make_theme_folder(themes, "bare", face=False)
+            result = run(themes, Path(name) / "out")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("no face", result.stderr)
+
+    def test_a_folder_out_of_the_gallery_is_left_out(self):
+        with tempfile.TemporaryDirectory() as name:
+            themes, out = Path(name) / "themes", Path(name) / "out"
+            make_theme_folder(themes, "surf")
+            hidden = themes / "builtin"
+            hidden.mkdir()
+            (hidden / "theme.json").write_text(json.dumps({"gallery": False, "face": {"builder": "face.py"}}), encoding="utf-8")
+            result = run(themes, out)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            ids = [entry["id"] for entry in json.loads((out / "index.json").read_text(encoding="utf-8"))["themes"]]
+            self.assertEqual(ids, ["surf"])
 
     def test_a_theme_that_the_gallery_would_not_take_stops_the_build(self):
         with tempfile.TemporaryDirectory() as name:
@@ -57,7 +81,7 @@ class BuildThemesTest(unittest.TestCase):
     def test_a_theme_without_an_animation_stops_the_build(self):
         with tempfile.TemporaryDirectory() as name:
             themes = Path(name) / "themes"
-            make_theme_folder(themes, "short", roles=THEME_ROLES[:3])
+            make_theme_folder(themes, "short", roles=THEME_ROLES[:2])
             result = run(themes, Path(name) / "out")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("countdown_end", result.stderr)
@@ -78,7 +102,7 @@ def animations():
             ImageDraw.Draw(image).rectangle((n * 247 + 20, 60, n * 247 + 110, 180), fill=color)
             out.append(image)
         return out
-    return {"boot": frames((255, 0, 0)), "connecting": frames((0, 255, 0)), "online": frames((0, 0, 255)), "countdown_end": frames((255, 255, 0))}
+    return {"boot": frames((255, 0, 0)), "screensaver": (10, frames((0, 255, 0))), "countdown_end": frames((255, 255, 0))}
 
 def face():
     digits = []
@@ -91,43 +115,22 @@ def face():
 
 
 class DrawnStyleTest(unittest.TestCase):
-    def test_a_style_drawn_by_its_script_gets_a_theme_and_a_face(self):
+    def test_a_style_drawn_by_its_script_is_one_theme_with_its_face(self):
         with tempfile.TemporaryDirectory() as name:
             themes, out = Path(name) / "themes", Path(name) / "out"
             folder = themes / "lit"
             folder.mkdir(parents=True)
             (folder / "draw.py").write_text(DRAW, encoding="utf-8")
             (folder / "theme.json").write_text(json.dumps({"name": "Lit", "author": "Tester", "license": "CC-BY-SA-4.0",
-                                                           "builder": "draw.py", "face": {"name": "Lit digits"}}), encoding="utf-8")
+                                                           "builder": "draw.py", "face": {}}), encoding="utf-8")
             result = run(themes, out)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("screensaver: 5 frames at 10 fps", result.stdout)
             entry = json.loads((out / "index.json").read_text(encoding="utf-8"))["themes"][0]
-            self.assertTrue(check_bin.check((out / entry["file"]).read_bytes(), gallery=True).ok)
-            face = entry["face"]
-            data = (out / face["file"]).read_bytes()
-            report = check_bin.check(data, gallery=True)
+            report = check_bin.check((out / entry["file"]).read_bytes(), gallery=True)
             self.assertTrue(report.ok, report.problems)
-            self.assertEqual((report.type, report.name, face["bytes"]), ("face", "Lit digits", len(data)))
-            self.assertEqual(report.info["license"], "CC-BY-SA-4.0")
-            self.assertEqual((out / face["preview"]).read_bytes()[1:4], b"PNG")
-
-    def test_a_face_of_its_own_goes_to_the_faces_of_the_gallery(self):
-        with tempfile.TemporaryDirectory() as name:
-            themes, out = Path(name) / "themes", Path(name) / "out"
-            folder = themes / "glow"
-            folder.mkdir(parents=True)
-            (folder / "face.py").write_text(DRAW, encoding="utf-8")
-            (folder / "theme.json").write_text(json.dumps({"author": "Tester", "license": "CC-BY-SA-4.0",
-                                                           "face": {"name": "Glow", "builder": "face.py"}}), encoding="utf-8")
-            result = run(themes, out)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            index = json.loads((out / "index.json").read_text(encoding="utf-8"))
-            self.assertEqual(index["themes"], [])
-            face = index["faces"][0]
-            self.assertEqual((face["id"], face["name"], face["license"]), ("glow", "Glow", "CC-BY-SA-4.0"))
-            report = check_bin.check((out / face["file"]).read_bytes(), gallery=True)
-            self.assertTrue(report.ok, report.problems)
-            self.assertEqual(report.type, "face")
+            self.assertEqual((report.type, report.name, report.info["license"]), ("theme", "Lit", "CC-BY-SA-4.0"))
+            self.assertEqual((out / entry["face_preview"]).read_bytes()[1:4], b"PNG")
 
     def test_a_builder_outside_the_folder_is_refused(self):
         with tempfile.TemporaryDirectory() as name:
@@ -135,7 +138,7 @@ class DrawnStyleTest(unittest.TestCase):
             folder = themes / "away"
             folder.mkdir(parents=True)
             (folder / "theme.json").write_text(json.dumps({"name": "Away", "author": "T", "license": "CC-BY-SA-4.0",
-                                                           "builder": "../draw.py"}), encoding="utf-8")
+                                                           "builder": "../draw.py", "face": {}}), encoding="utf-8")
             result = run(themes, Path(name) / "out")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("no ../draw.py", result.stderr)

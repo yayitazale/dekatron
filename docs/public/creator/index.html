@@ -30,14 +30,15 @@
   <button class="appearance" id="appearance" aria-label="Switch between light and dark"></button>
 </nav>
 <main id="app"></main>
-<footer>Dekatron is compatible with the EleksTube IPS clocks and has no affiliation with EleksTube. Themes and faces are under CC BY-SA 4.0.</footer>
+<footer>Dekatron is compatible with the EleksTube IPS clocks and has no affiliation with EleksTube. The themes of the gallery are under CC BY-SA 4.0.</footer>
 <script>// Copyright (c) 2026 Joseba Egia and Dekatron contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The store of the clock, as tools/make_clips.py writes it and components/elekstube_ips/store.cpp reads it.
-// Everything is little endian: a header, one entry per face or clip, the tables of images, and the images.
+// It holds one theme: its entry, its face and its animations. Everything is little endian: a header, one entry
+// for each of those, the tables of images, and the images.
 const DekatronStore = (() => {
   const MAGIC = [0x45, 0x4b, 0x53, 0x54]; // EKST
-  const VERSION = 2;
+  const VERSION = 3;
   const HEADER_BYTES = 20;
   const ENTRY_BYTES = 32;
   const NAME_BYTES = 16;
@@ -45,9 +46,8 @@ const DekatronStore = (() => {
   const KIND_CLIP = 0;
   const KIND_FACE = 1;
   const KIND_THEME = 2;
-  const MAX_FACES = 4; // besides the one built into the firmware
   const FACE_IMAGES = 10;
-  const FACE_INFO_IMAGES = 11; // a face may have an eleventh image: its information as JSON
+  const THEME_ROLES = ["boot", "screensaver", "countdown_end"];
   const SCENE = 0; // images per frame of a scene
 
   const CRC_TABLE = (() => {
@@ -129,8 +129,8 @@ const DekatronStore = (() => {
   // `capacity` is the most it may take.
   function build(entries, capacity = Infinity) {
     if (!entries.length) throw new Error("nothing to store");
-    if (entries.length > 255) throw new Error("at most 255 faces and clips");
-    if (entries.filter((entry) => entry.kind === KIND_FACE).length > MAX_FACES) throw new Error(`a store holds at most ${MAX_FACES} faces`);
+    if (entries.length > 255) throw new Error("at most 255 entries");
+    if (entries.filter((entry) => entry.kind === KIND_FACE).length > 1) throw new Error("a theme has one face");
     if (entries.filter((entry) => entry.kind === KIND_THEME).length > 1) throw new Error("a store holds one theme");
     for (const [index, entry] of entries.entries()) {
       const encoded = new TextEncoder().encode(entry.name);
@@ -196,22 +196,10 @@ const DekatronStore = (() => {
     return out;
   }
 
-  // A clock face is ten images, one per digit, stored like a clip with one frame. With `info`, such as the
-  // author and license, it has an eleventh image that holds them as JSON.
-  function face(name, digitImages, info) {
+  // The face of a theme is ten images, one per digit, stored like a clip with one frame.
+  function face(name, digitImages) {
     if (digitImages.length !== FACE_IMAGES) throw new Error("a face needs ten images");
-    const images = [...digitImages];
-    if (info && Object.keys(info).length) {
-      const bytes = new TextEncoder().encode(JSON.stringify(info));
-      if (bytes.length > 512) throw new Error("the data of a face is too long");
-      images.push(bytes);
-    }
-    return { name, kind: KIND_FACE, frames: 1, fps: 1, imagesPerFrame: images.length, sceneBlobs: 0, images };
-  }
-
-  function faceInfo(entry) {
-    if (entry.imagesPerFrame !== FACE_INFO_IMAGES) return {};
-    return themeInfo({ images: [entry.images[FACE_IMAGES]] });
+    return { name, kind: KIND_FACE, frames: 1, fps: 1, imagesPerFrame: FACE_IMAGES, sceneBlobs: 0, images: [...digitImages] };
   }
 
   // A theme is its name and a little data, such as its author and license, kept as JSON in its one image.
@@ -229,6 +217,16 @@ const DekatronStore = (() => {
     }
   }
 
+  // A whole theme, ready for the clock, as build_theme of tools/make_clips.py writes it: its name and info, the ten
+  // digit images of its face, and {role: clip entry} with every animation of THEME_ROLES and no other.
+  function buildTheme(name, info, digitImages, clips, capacity = Infinity) {
+    const missing = THEME_ROLES.filter((role) => !clips[role]);
+    if (missing.length) throw new Error(`the theme has no ${missing.join(", ")}`);
+    const extra = Object.keys(clips).filter((role) => !THEME_ROLES.includes(role));
+    if (extra.length) throw new Error(`not part of a theme: ${extra.join(", ")}`);
+    const animations = THEME_ROLES.map((role) => ({ ...clips[role], name: role, kind: KIND_CLIP }));
+    return build([theme(name, info), face(name, digitImages), ...animations], capacity);
+  }
 
   // ---- Checking a file for the clock, with the rules of the clock. The same rules, in the same order and
   // with the same words for each one, as tools/check_bin.py: a test compares them.
@@ -236,8 +234,6 @@ const DekatronStore = (() => {
   const TUBE_WIDTH = 135;
   const TUBE_HEIGHT = 240;
   const LED_FRAME_BYTES = 18;
-  const THEME_ROLES = ["boot", "connecting", "online", "countdown_end"];
-  const THEME_BYTES = 800 * 1024; // what a theme may take of the store
   const REGION_BYTES = 0x120000; // what the store of the clock holds
   const APP_BYTES = 0x160000; // the partition of the app
   const GALLERY_LICENSE = "CC-BY-SA-4.0";
@@ -279,17 +275,8 @@ const DekatronStore = (() => {
     return "damaged JPEG: it has no size";
   }
 
-  function classify(entries) {
-    const faces = entries.filter((e) => e.kind === KIND_FACE);
-    const themes = entries.filter((e) => e.kind === KIND_THEME);
-    const clips = entries.filter((e) => e.kind === KIND_CLIP);
-    if (faces.length === 1 && !themes.length && !clips.length) return "face";
-    if (themes.length === 1 && !faces.length) return "theme";
-    return "backup";
-  }
-
   // Checks the bytes of a file for the clock. Gives {type, name, info, problems, warnings, ok}, where type is
-  // "theme", "face", "backup" or "firmware", and each problem or warning is {rule, message}.
+  // "theme" or "firmware", and each problem or warning is {rule, message}.
   function checkBin(buffer, { gallery = false } = {}) {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     const report = { type: "unknown", name: "", info: {}, problems: [], warnings: [] };
@@ -320,14 +307,13 @@ const DekatronStore = (() => {
     const faces = entries.filter((e) => e.kind === KIND_FACE);
     const themes = entries.filter((e) => e.kind === KIND_THEME);
     const clips = entries.filter((e) => e.kind === KIND_CLIP);
-    report.type = classify(entries);
+    const roles = THEME_ROLES.join(", ");
+    report.type = "theme";
 
-    if (faces.length > MAX_FACES) problem("too-many-faces", `It has ${faces.length} faces and the store holds ${MAX_FACES} besides the one in the firmware.`);
-    if (themes.length > 1) problem("several-themes", "It has more than one theme and the store holds one.");
-    for (const kind of [KIND_FACE, KIND_CLIP]) {
-      const names = entries.filter((e) => e.kind === kind).map((e) => e.name);
-      if (new Set(names).size !== names.length) problem("duplicate-name", "Two faces or two clips have the same name. Names must be unique.");
-    }
+    if (themes.length !== 1) problem("theme-entry", `It has ${themes.length} theme entries and a theme has exactly one, with its name and information.`);
+    if (faces.length !== 1) problem("theme-face", `It has ${faces.length} faces and a theme has exactly one, the ten digits of the clock.`);
+    const names = clips.map((clip) => clip.name);
+    if (new Set(names).size !== names.length) problem("duplicate-name", "Two animations have the same name. Names must be unique.");
     for (const entry of entries) {
       const length = new TextEncoder().encode(entry.name).length;
       if (length < 1 || length >= NAME_BYTES) problem("bad-name", `${JSON.stringify(entry.name)}: a name takes 1 to ${NAME_BYTES - 1} bytes.`);
@@ -389,13 +375,11 @@ const DekatronStore = (() => {
     };
 
     for (const face of faces) {
-      if (face.frames !== 1 || (face.imagesPerFrame !== FACE_IMAGES && face.imagesPerFrame !== FACE_INFO_IMAGES)) {
-        problem("face-images", `${face.name}: a face is ten images, one per digit, and may have an eleventh with its information.`);
+      if (face.frames !== 1 || face.imagesPerFrame !== FACE_IMAGES) {
+        problem("face-images", `${face.name}: a face is ten images, one per digit.`);
         continue;
       }
-      checkJpegs(face, face.images.slice(0, FACE_IMAGES));
-      const info = face.imagesPerFrame === FACE_INFO_IMAGES ? readInfo(face, face.name) : {};
-      if (faces.length === 1 && report.type === "face") [report.name, report.info] = [face.name, info];
+      checkJpegs(face, face.images);
     }
 
     for (const clip of clips) {
@@ -405,25 +389,17 @@ const DekatronStore = (() => {
       else problem("clip-shape", `${clip.name}: a frame is one image for every tube or one for each of the six, and this one has ${clip.imagesPerFrame}.`);
     }
 
-    if (report.type === "theme" && themes.length === 1) {
-      const theme = themes[0];
-      report.name = theme.name;
-      report.info = readInfo(theme, theme.name);
-      const names = clips.map((clip) => clip.name);
-      for (const role of THEME_ROLES) {
-        if (!names.includes(role)) problem("theme-missing-clip", `The theme has no animation named ${role}. A theme has exactly boot, connecting, online and countdown_end.`);
-      }
-      for (const extra of [...new Set(names.filter((n) => !THEME_ROLES.includes(n)))].sort()) {
-        problem("theme-extra-clip", `The animation ${extra} is not part of a theme, which has only boot, connecting, online and countdown_end.`);
-      }
-      const unique = new Map();
-      for (const entry of [theme, ...clips]) for (const image of entry.images) unique.set(`${image.byteOffset}:${image.length}`, image.length);
-      const used = [...unique.values()].reduce((sum, size) => sum + size, 0);
-      if (used > THEME_BYTES) problem("theme-size", `The theme takes ${used} bytes and the limit is ${THEME_BYTES}. Use fewer frames, a lower frame rate or fewer colors.`);
+    for (const role of THEME_ROLES) {
+      if (!names.includes(role)) problem("theme-missing-clip", `The theme has no animation named ${role}. A theme has exactly ${roles}.`);
     }
-    if (bytes.length > REGION_BYTES) problem("store-size", `The file takes ${bytes.length} bytes and the store of the clock holds ${REGION_BYTES}.`);
+    for (const extra of [...new Set(names.filter((n) => !THEME_ROLES.includes(n)))].sort()) {
+      problem("theme-extra-clip", `The animation ${extra} is not part of a theme, which has only ${roles}.`);
+    }
+    if (bytes.length > REGION_BYTES) problem("store-size", `The file takes ${bytes.length} bytes and the store of the clock holds ${REGION_BYTES}. Use fewer frames, a lower frame rate or fewer colors.`);
 
-    if (report.type === "theme" || report.type === "face") {
+    if (themes.length) {
+      report.name = themes[0].name;
+      report.info = readInfo(themes[0], themes[0].name);
       if (!report.info.author) warn("info-author", "No author in its information.");
       if (!report.info.license) warn("info-license", "No license in its information.");
       if (gallery) {
@@ -434,14 +410,14 @@ const DekatronStore = (() => {
     return done();
   }
 
-  // What a file is, by what is inside it: "theme", "face", "backup" or "firmware". Throws if it is none.
+  // What a file is, by what is inside it: "theme" or "firmware". Throws if it is none.
   function kindOf(buffer) {
     const report = checkBin(buffer);
     if (report.type === "unknown") throw new Error(report.problems[0].message);
     return report.type;
   }
 
-  const api = { parse, build, face, faceInfo, theme, themeInfo, checkBin, kindOf, jpegInfo, crc32, KIND_CLIP, KIND_FACE, KIND_THEME, MAX_FACES, FACE_IMAGES, FACE_INFO_IMAGES, SCENE, NAME_BYTES };
+  const api = { parse, build, face, theme, themeInfo, buildTheme, checkBin, kindOf, jpegInfo, crc32, KIND_CLIP, KIND_FACE, KIND_THEME, FACE_IMAGES, THEME_ROLES, SCENE, NAME_BYTES };
   if (typeof module !== "undefined") module.exports = api;
   return api;
 })();
@@ -1523,10 +1499,9 @@ const DekatronPreview = (() => {
 
 // Copyright (c) 2026 Joseba Egia and Dekatron contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Makes a clock face in the browser: ten pictures of 135 x 240 pixels, one per digit, drawn from a font or taken
-// from ten images of the user, with its author and license. The result is a .face.bin that the Files tab of the
-// page of the clock takes. Nothing leaves the computer, except that a font of the list is fetched from
-// the internet, which tells nobody what you make.
+// The digits of a theme, made in the browser: ten pictures of 135 x 240 pixels, one per digit, drawn from a font or
+// taken from ten images of the user. The creator puts them in the theme file with its animations. Nothing leaves the
+// computer, except that a font of the list is fetched from the internet, which tells nobody what you make.
 const DekatronFaces = (() => {
   const WIDTH = 135;
   const HEIGHT = 240;
@@ -1622,39 +1597,16 @@ const DekatronFaces = (() => {
     });
   }
 
-  // The card to make a face. `ui` has what the page already has: h, toast, card and Store.
-  function build({ h, toast, card, Store }) {
-    const name = h("input", { type: "text", maxlength: 15, placeholder: "Name of the face", class: "grow", "aria-label": "Name" });
-    const author = h("input", { type: "text", maxlength: 40, placeholder: "Your name (optional)", class: "grow", "aria-label": "Author" });
-    const license = h("input", { type: "text", maxlength: 40, value: "CC-BY-SA-4.0", class: "grow", "aria-label": "License" });
-    const about = h("input", { type: "text", maxlength: 160, placeholder: "A line about it (optional)", class: "grow", "aria-label": "Description" });
-    const result = h("div", {});
+  // The part of the creator that makes the digits. `ui` has what the page already has: h and toast. Gives
+  // { element, digits }, where digits() resolves to the ten JPEG byte strings, or fails with what is missing.
+  function build({ h, toast }) {
     const body = h("div", { style: "margin-top:14px" });
     // What each source gives: a function that makes the ten JPEG byte strings, or null while it cannot.
     let source = null;
 
-    async function create() {
-      result.replaceChildren();
-      const faceName = name.value.trim();
-      if (!faceName) return toast("Give the face a name", true);
-      if (!source) return toast("Choose a font or ten images first", true);
-      try {
-        const images = await source();
-        const info = {};
-        if (author.value.trim()) info.author = author.value.trim();
-        if (license.value.trim()) info.license = license.value.trim();
-        if (about.value.trim()) info.description = about.value.trim();
-        const bytes = Store.build([Store.face(faceName, images, info)]);
-        const report = Store.checkBin(bytes);
-        if (!report.ok) throw new Error(report.problems[0].message);
-        const link = h("a", { class: "btn primary", href: URL.createObjectURL(new Blob([bytes])), download: `${faceName}.face.bin` }, `Download ${faceName}.face.bin`);
-        result.replaceChildren(
-          h("p", {}, `Ready: ${Math.round(bytes.length / 1024)} KB.`),
-          h("p", { class: "muted" }, "On the page of your clock, open Files and upload this file. It says what the file is before it changes anything, and it goes into a free slot or replaces a face you choose."),
-          h("div", { class: "row" }, link));
-      } catch (error) {
-        toast(error.message, true);
-      }
+    async function digits() {
+      if (!source) throw new Error("Choose a font or ten images for the digits");
+      return source();
     }
 
     // ---- from ten images ----
@@ -1743,7 +1695,7 @@ const DekatronFaces = (() => {
         h("div", { class: "row" }, h("span", { class: "muted" }, "Size"), size, h("span", { class: "muted" }, "Glow"), glow),
         h("div", { class: "row" }, h("span", { class: "muted" }, "Digits"), color, h("span", { class: "muted" }, "Background"), back),
         h("p", { class: "muted", style: "margin-top:14px" }, "Preview"), strip, tubes,
-        h("p", { class: "muted", style: "margin-top:14px" }, "The fonts come from Fontsource, with free licenses, and load from the internet into your browser. A font file of your own is only used here. Check that its license lets you share a face made from it."));
+        h("p", { class: "muted", style: "margin-top:14px" }, "The fonts come from Fontsource, with free licenses, and load from the internet into your browser. A font file of your own is only used here. Check that its license lets you share a theme made with it."));
     }
 
     const modes = { font: fontPanel, images: imagesPanel };
@@ -1755,15 +1707,10 @@ const DekatronFaces = (() => {
     for (const [key, label] of [["font", "From a font"], ["images", "From ten images"]]) {
       buttons[key] = h("button", { class: "btn mode", onclick: () => choose(key) }, label);
     }
-    const box = card("Create a clock face",
-      h("p", { class: "muted" }, "A face is ten pictures, one per digit, fitted to the 135 × 240 tubes. Draw them from a font, or bring ten images. The clock holds up to five faces, one of them built into the firmware."),
-      h("div", { class: "row" }, name), h("div", { class: "row" }, author),
-      h("div", { class: "row" }, h("span", { class: "muted" }, "License"), license), h("div", { class: "row" }, about),
-      h("div", { class: "row", style: "margin-top:14px" }, buttons.font, buttons.images), body,
-      h("div", { class: "row", style: "margin-top:14px" }, h("button", { class: "btn primary", onclick: create }, "Create")),
-      result);
+    const element = h("div", {},
+      h("div", { class: "row" }, buttons.font, buttons.images), body);
     choose("font");
-    return box;
+    return { element, digits };
   }
 
   return { build, renderDigits, imageToJpeg, FONTS };
@@ -1772,13 +1719,13 @@ const DekatronFaces = (() => {
 // Copyright (c) 2026 Joseba Egia and Dekatron contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The theme creator as a page of its own. It runs in the browser and sends nothing anywhere: it makes a
-// theme file, which the Files tab of the page of the clock takes.
+// theme file, its digits and its animations, which the Files tab of the page of the clock takes.
 (() => {
   "use strict";
   const Store = DekatronStore;
-  const ROLES = [["boot", "Startup"], ["connecting", "Connecting"], ["online", "Connected"], ["countdown_end", "Countdown finale"]];
-  // The clock holds 1152 KB of faces and theme. This leaves room for four faces.
-  const BUDGET = 900000;
+  const ROLES = [["boot", "Startup"], ["screensaver", "Screensaver"], ["countdown_end", "Countdown finale"]];
+  const CAPACITY = 0x120000; // what the store of the clock holds: the whole theme
+  const OVERHEAD = 8192; // the header, the entries and their tables, which the animations must leave room for
 
   const h = (tag, attributes = {}, ...children) => {
     const element = document.createElement(tag);
@@ -1832,6 +1779,7 @@ const DekatronFaces = (() => {
   const gain = h("input", { type: "range", min: 20, max: 200, value: 100, "aria-label": "Strength of the lights", class: "grow" });
   const quick = h("input", { type: "range", min: 10, max: 90, value: 55, "aria-label": "How quickly the lights follow", class: "grow" });
   const preview = DekatronPreview.build({ h });
+  const face = DekatronFaces.build({ h, toast });
   const result = h("div", {});
 
   const picks = ROLES.map(([role, label]) => {
@@ -1842,7 +1790,7 @@ const DekatronFaces = (() => {
       pick.files = input.files.length ? [...input.files] : null;
       shown.textContent = pick.files ? (pick.files.length > 1 ? `${pick.files.length} images` : pick.files[0].name) : "Nothing chosen";
     });
-    pick.seconds = h("input", { type: "number", min: 1, max: 60, value: label === "Connecting" ? 8 : 10, "aria-label": `${label} seconds` });
+    pick.seconds = h("input", { type: "number", min: 1, max: 60, value: role === "screensaver" ? 8 : 10, "aria-label": `${label} seconds` });
     pick.fps = h("input", { type: "number", min: 1, max: 30, value: 15, "aria-label": `${label} frames per second` });
     pick.row = h("div", { class: "item" }, h("div", { class: "grow" },
       h("div", { class: "name" }, label),
@@ -1906,21 +1854,31 @@ const DekatronFaces = (() => {
       return toast(error.message === "Stopped" ? "Stopped" : error.message, true);
     }
     preview.stop();
+    let digits;
+    try {
+      digits = await face.digits();
+    } catch (error) {
+      return toast(error.message, true);
+    }
     const progress = h("progress", { max: 1, value: 0 });
     const text = h("p", { class: "muted" }, "Reading the files…");
     const stop = { now: false };
     const shown = dialog("Making the theme…", h("div", {}, progress, text), [h("button", { class: "btn", onclick: () => { stop.now = true; } }, "Stop")]);
     try {
-      const made = await DekatronCreator.makeClips(roles, BUDGET, (message, fraction) => { text.textContent = message; progress.value = fraction; }, stop);
+      const room = CAPACITY - OVERHEAD - digits.reduce((sum, image) => sum + image.length, 0);
+      const made = await DekatronCreator.makeClips(roles, room, (message, fraction) => { text.textContent = message; progress.value = fraction; }, stop);
       const info = {};
       if (author.value.trim()) info.author = author.value.trim();
       if (license.value.trim()) info.license = license.value.trim();
       if (about.value.trim()) info.description = about.value.trim();
-      const bytes = Store.build([Store.theme(name.value.trim(), info), ...made.clips]);
+      const clips = Object.fromEntries(made.clips.map((clip) => [clip.name, clip]));
+      const bytes = Store.buildTheme(name.value.trim(), info, digits, clips, CAPACITY);
+      const report = Store.checkBin(bytes);
+      if (!report.ok) throw new Error(report.problems[0].message);
       const link = h("a", { class: "btn primary", href: URL.createObjectURL(new Blob([bytes])), download: `${name.value.trim()}.theme.bin` }, `Download ${name.value.trim()}.theme.bin`);
       result.replaceChildren(
         h("p", {}, `Ready: ${kilobytes(bytes.length)}, with ${made.clips.map((clip) => `${clip.frames} frames`).join(", ")}.`),
-        h("p", { class: "muted" }, "On the page of your clock, open Files and upload this file. It says what the file is before it changes anything, and your faces stay."),
+        h("p", { class: "muted" }, "On the page of your clock, open Files and upload this file. It says what the file is before it changes anything."),
         h("div", { class: "row" }, link));
     } catch (error) {
       toast(error.message, true);
@@ -1929,42 +1887,29 @@ const DekatronFaces = (() => {
     }
   }
 
-  const themeCards = [
-    card("Create a theme",
-      h("p", { class: "muted" }, "A theme is four animations: when the clock starts, while it connects, when it is connected and at the end of a countdown. Use an animated GIF, WebP or PNG, a video, or a numbered series of images for each. The animation crosses the six tubes as one wide strip, nearly six times as wide as tall. Nothing leaves your computer."),
-      h("div", { class: "row" }, name), h("div", { class: "row" }, author), h("div", { class: "row" }, about), h("div", { class: "row" }, h("span", { class: "muted" }, "License"), license),
+  document.getElementById("app").append(
+    h("h1", {}, "Creator"),
+    h("p", { class: "lead" }, "Make a theme for your clock in your browser: its digits and its animations, as one file to upload in the Files tab of its page."),
+    card("About the theme",
+      h("div", { class: "row" }, name), h("div", { class: "row" }, author), h("div", { class: "row" }, about),
+      h("div", { class: "row" }, h("span", { class: "muted" }, "License"), license)),
+    card("Digits",
+      h("p", { class: "muted" }, "The ten digits that the tubes show, 135 × 240 pixels each. Draw them from a font, or bring ten images."),
+      face.element),
+    card("Animations",
+      h("p", { class: "muted" }, "Three animations: when the clock starts, the screensaver, which plays over and over while it is on, and the end of a countdown. Make the screensaver loop without a jump. Use an animated GIF, WebP or PNG, a video, or a numbered series of images for each. The animation crosses the six tubes as one wide strip, nearly six times as wide as tall. Nothing leaves your computer."),
       h("div", { class: "row" }, fit), h("div", { class: "row" }, lights),
       h("div", { class: "row" }, still),
       h("div", { class: "row" }, h("span", { class: "muted" }, "Strength"), gain, h("span", { class: "muted" }, "Speed"), quick),
       h("div", {}, picks.map((pick) => pick.row)),
       h("div", { class: "row", style: "margin-top:14px" },
         h("button", { class: "btn", onclick: () => makePreview().catch((error) => toast(error.message === "Stopped" ? "Stopped" : error.message, true)) }, "Preview and lights"),
-        h("button", { class: "btn primary", onclick: make }, "Create")),
+        h("button", { class: "btn primary", onclick: make }, "Create the theme")),
       result),
     preview.element,
     card("Tips",
-      h("p", { class: "muted" }, "Few colors and small movements make small files. The clock has room for about 1 MB of faces and theme together, and this page keeps your theme under 880 KB so four faces still fit. If it is too big, use fewer seconds or fewer frames per second."),
-      h("p", { class: "muted" }, "The lights take the color of what is on each tube, and the tubes are lit left to right, so put the action where the tubes are.")),
-  ];
-  let faceCard = null; // made when it is first opened, because it loads a font
-
-  // Theme or face, kept in the address so a link and the back button go to the one wanted.
-  const area = h("div", {});
-  const tabs = { theme: h("button", { class: "btn mode", onclick: () => { location.hash = "theme"; } }, "Theme"), face: h("button", { class: "btn mode", onclick: () => { location.hash = "face"; } }, "Face") };
-  function show() {
-    const wanted = location.hash.slice(1) === "face" ? "face" : "theme";
-    if (wanted === "face" && !faceCard) faceCard = DekatronFaces.build({ h, toast, card, Store });
-    area.replaceChildren(...(wanted === "face" ? [faceCard] : themeCards));
-    for (const [key, button] of Object.entries(tabs)) button.classList.toggle("on", key === wanted);
-  }
-  window.addEventListener("hashchange", show);
-
-  document.getElementById("app").append(
-    h("h1", {}, "Creator"),
-    h("p", { class: "lead" }, "Make a theme or a clock face for your clock in your browser, as a file to upload in the Files tab of its page."),
-    h("div", { class: "row", style: "margin-bottom:18px" }, tabs.theme, tabs.face),
-    area);
-  show();
+      h("p", { class: "muted" }, "Few colors and small movements make small files. The whole theme, digits and animations, must fit in the 1152 KB that the clock keeps for it. If it is too big, use fewer seconds or fewer frames per second."),
+      h("p", { class: "muted" }, "The lights take the color of what is on each tube, and the tubes are lit left to right, so put the action where the tubes are.")));
 })();
 </script>
 </body>

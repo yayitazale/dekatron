@@ -21,7 +21,7 @@ namespace elekstube_ips {
 static const char *const TAG = "store";
 
 static const char MAGIC[4] = {'E', 'K', 'S', 'T'};
-static constexpr uint32_t VERSION = 2;
+static constexpr uint32_t VERSION = 3;
 static constexpr uint32_t MAX_ENTRIES = 255;
 static constexpr size_t HEAD_BYTES = 4096;  // also the size of a flash sector
 static constexpr size_t CHUNK_BYTES = 2048;
@@ -101,7 +101,7 @@ static bool entry_is_valid(const uint8_t *base, uint32_t total, const Entry &ent
   if (entry.kind > static_cast<uint8_t>(EntryKind::THEME) || entry.frames == 0 || entry.name[0] == '\0') {
     return false;
   }
-  if (face ? ((entry.images_per_frame != FACE_IMAGES && entry.images_per_frame != FACE_INFO_IMAGES) || entry.frames != 1)
+  if (face ? (entry.images_per_frame != FACE_IMAGES || entry.frames != 1)
       : theme ? (entry.images_per_frame != 1 || entry.frames != 1)
               : (entry.fps == 0 || (entry.images_per_frame != 1 && entry.images_per_frame != 6 &&
                                     entry.images_per_frame != SCENE_IMAGES))) {
@@ -158,15 +158,15 @@ void Store::load() {
     faces += entry.kind == static_cast<uint8_t>(EntryKind::FACE);
     themes += entry.kind == static_cast<uint8_t>(EntryKind::THEME);
   }
-  if (faces > MAX_STORE_FACES || themes > 1) {
-    ESP_LOGW(TAG, "The store has too many faces or themes");
+  if (faces > 1 || themes > 1) {
+    ESP_LOGW(TAG, "The store has more than one face or theme");
     return;
   }
   this->base_ = base;
   this->size_ = header.total_size;
   this->entry_count_.store(header.entry_count);
   this->ready_.store(true);
-  ESP_LOGI(TAG, "Store loaded: %u faces, %u clips, %u bytes", static_cast<unsigned>(this->count(EntryKind::FACE)),
+  ESP_LOGI(TAG, "Store loaded: %u face, %u clips, %u bytes", static_cast<unsigned>(faces),
            static_cast<unsigned>(this->count(EntryKind::CLIP)), static_cast<unsigned>(header.total_size));
 }
 
@@ -274,8 +274,8 @@ std::string Store::state() const {
     default:
       break;
   }
-  return std::to_string(this->count(EntryKind::FACE)) + " faces, " + std::to_string(this->count(EntryKind::CLIP)) +
-         " clips";
+  char theme[NAME_BYTES + 1];
+  return this->theme_name(theme) ? std::string("theme ") + theme : std::string("no theme");
 }
 
 bool Store::begin_write() {
