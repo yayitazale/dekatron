@@ -43,3 +43,7 @@ The installer in the browser of the website (`docs/guide/browser.md`) bundles ve
 ## Monoton
 
 `themes/neon-drive/Monoton-Regular.woff` is the Monoton font by Vernon Adams, from [Fontsource](https://fontsource.org/fonts/monoton), under the SIL Open Font License 1.1, whose text is in `themes/neon-drive/Monoton-OFL.txt`. It is not modified; the digits of the Neon Drive clock face are drawn with it.
+
+## Poppins
+
+`themes/material/Poppins-ExtraBold.woff` is Poppins ExtraBold by The Poppins Project Authors, from [Fontsource](https://fontsource.org/fonts/poppins), under the SIL Open Font License 1.1, whose text is in `themes/material/Poppins-OFL.txt`. It is not modified; the digits of the Material clock face are drawn with it.

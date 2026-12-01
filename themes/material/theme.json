@@ -1,0 +1,12 @@
+{
+  "name": "Material",
+  "author": "Dekatron",
+  "license": "CC-BY-SA-4.0",
+  "description": "Soft shapes that morph and bounce in pastel tones: a loading shape that turns on every tube, a badge with a check, and shapes that burst",
+  "fps": 15,
+  "builder": "draw.py",
+  "face": {
+    "name": "Material",
+    "description": "Poppins ExtraBold in the dark tone of a pastel pill, a color for each digit"
+  }
+}
