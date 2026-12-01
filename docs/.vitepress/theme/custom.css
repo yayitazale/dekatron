@@ -22,5 +22,5 @@
 .theme-card .name { font-size: 18px; font-weight: 650; }
 .theme-card .meta { color: var(--vp-c-text-2); font-size: 13px; margin-top: 2px; }
 .theme-card p { margin: 10px 0 12px; font-size: 14px; line-height: 1.5; }
-.theme-card a.download { display: inline-block; padding: 6px 16px; border-radius: 20px; background: var(--vp-button-brand-bg); color: #1b1b1f; font-weight: 600; font-size: 14px; text-decoration: none; }
+.theme-card a.download { display: inline-block; margin: 0 6px 6px 0; padding: 6px 16px; border-radius: 20px; background: var(--vp-button-brand-bg); color: #1b1b1f; font-weight: 600; font-size: 14px; text-decoration: none; }
 .theme-card a.download:hover { background: var(--vp-button-brand-hover-bg); }
