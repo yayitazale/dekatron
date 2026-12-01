@@ -1,0 +1,74 @@
+# Dekatron in Home Assistant: a package with what the ESPHome integration does not give.
+#
+# 1. Put this file in /config/packages/ (create the folder) and add to configuration.yaml:
+#      homeassistant:
+#        packages: !include_dir_named packages
+# 2. Replace elekstube-xxxxxx.local with the name or the IP of your clock, and sensor.elekstube_ips_dekatron_version
+#    with the entity of the Dekatron Version sensor of your clock (Settings > Devices > the clock).
+# 3. If the clock has a password, add it to secrets.yaml as dekatron_password and uncomment the two lines in each
+#    rest_command. Restart Home Assistant.
+#
+# The clock itself never goes to the internet: Home Assistant reads versions.json from the site of the project.
+
+rest_command:
+  # Plays an effect or a clip: data is the same JSON as POST /api/play, see the README.
+  dekatron_play:
+    url: "http://elekstube-xxxxxx.local/api/play"
+    method: POST
+    headers:
+      X-Dekatron: "1"
+    content_type: "application/json"
+    payload: "{{ data | tojson }}"
+    # username: admin
+    # password: !secret dekatron_password
+  dekatron_stop:
+    url: "http://elekstube-xxxxxx.local/api/stop"
+    method: POST
+    headers:
+      X-Dekatron: "1"
+    payload: "{}"
+    # username: admin
+    # password: !secret dekatron_password
+
+sensor:
+  - platform: rest
+    name: Dekatron Latest Release
+    unique_id: dekatron_latest_release
+    resource: https://yayitazale.github.io/dekatron/versions.json
+    scan_interval: 7200  # every two hours, as the page of the clock does
+    value_template: "{{ value_json.latest }}"
+    json_attributes:
+      - date
+      - notes
+
+template:
+  - binary_sensor:
+      - name: Dekatron Update Available
+        unique_id: dekatron_update_available
+        device_class: update
+        state: >
+          {% set running = states('sensor.elekstube_ips_dekatron_version') %}
+          {% set latest = states('sensor.dekatron_latest_release') %}
+          {% if running | regex_match('^\d+\.\d+\.\d+$') and latest | regex_match('^\d+\.\d+\.\d+$') %}
+            {% set r = running.split('.') | map('int') | list %}
+            {% set l = latest.split('.') | map('int') | list %}
+            {{ l > r }}
+          {% else %}
+            false
+          {% endif %}
+
+automation:
+  - alias: Dekatron update notice
+    id: dekatron_update_notice
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.dekatron_update_available
+        to: "on"
+    actions:
+      - action: persistent_notification.create
+        data:
+          notification_id: dekatron_update
+          title: "Dekatron {{ states('sensor.dekatron_latest_release') }}"
+          message: >
+            A new firmware for the clock is out. Open the page of the clock, go to Settings and press Update.
+            {{ state_attr('sensor.dekatron_latest_release', 'notes') or '' }}

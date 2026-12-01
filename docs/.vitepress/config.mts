@@ -38,6 +38,7 @@ export default defineConfig({
           { text: 'Install from the browser', link: '/guide/browser' },
           { text: 'Using the clock', link: '/guide/using' },
           { text: 'Updating', link: '/guide/updating' },
+          { text: 'Home Assistant', link: '/guide/home-assistant' },
           { text: 'Is it safe?', link: '/guide/safety' },
         ],
       },

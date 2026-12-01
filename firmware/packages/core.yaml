@@ -19,8 +19,10 @@ globals:
     type: std::string
     initial_value: '"Not read"'
 
+# ${components} is ../components in this folder, and the components on GitHub for a clock adopted in the ESPHome
+# dashboard (dekatron.yaml).
 external_components:
-  - source: ../components
+  - source: ${components}
 
 logger:
   level: INFO

@@ -2,6 +2,7 @@
 substitutions:
   name: elekstube
   timezone: Europe/Madrid
+  components: ../components
 
 esphome:
   name: ${name}
@@ -14,3 +15,9 @@ packages:
   telemetry: !include packages/telemetry.yaml
   ha_api: !include packages/ha-api.yaml
   web: !include packages/web.yaml
+
+# The ESPHome dashboard of Home Assistant finds the clock and offers to adopt it: the configuration it makes
+# builds dekatron.yaml from GitHub, so the clock keeps getting the same firmware.
+dashboard_import:
+  package_import_url: github://yayitazale/dekatron/firmware/dekatron.yaml@main
+  import_full_config: false
