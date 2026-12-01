@@ -14,7 +14,7 @@ text_sensor:
     name: Dekatron Version
     icon: mdi:tag-outline
     entity_category: diagnostic
-    update_interval: never
+    update_interval: 60s  # "never" would not publish it at all
     lambda: return {ESPHOME_PROJECT_VERSION};
   - platform: template
     name: RTC Time at Boot
