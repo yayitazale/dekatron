@@ -12,7 +12,9 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import check_bin  # noqa: E402
+import extract_theme  # noqa: E402
 import make_clips  # noqa: E402
+import make_theme  # noqa: E402
 
 
 def moving_square(count, size=(274, 48), color=(255, 140, 0)):
@@ -61,6 +63,67 @@ class MakeThemeTest(unittest.TestCase):
             result, _ = self.run_tool(Path(name), "--boot", "x.gif")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("--connecting", result.stderr)
+
+
+def colored_strip(count, color):
+    """Frames of the full strip with one tube lit in a color, so that what comes back can be compared."""
+    frames = []
+    for index in range(count):
+        frame = Image.new("RGB", (make_clips.CANVAS_WIDTH, make_clips.HEIGHT))
+        left = (index % make_clips.TUBE_COUNT) * make_clips.TUBE_PITCH
+        ImageDraw.Draw(frame).rectangle((left + 20, 60, left + 100, 180), fill=color)
+        frames.append(frame)
+    return frames
+
+
+class ExtractThemeTest(unittest.TestCase):
+    def make(self, folder, colors=((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0))):
+        paths = {}
+        for role, color in zip(make_clips.THEME_ROLES, colors):
+            save_gif(folder / f"{role}.gif", colored_strip(6, color))
+            paths[role] = folder / f"{role}.gif"
+        info = {"author": "Tester", "license": "CC-BY-SA-4.0", "description": "Lit tubes"}
+        library, _ = make_theme.build_theme_library("Lit", info, paths, report=lambda _: None)
+        return library
+
+    def test_a_theme_comes_out_as_it_went_in(self):
+        with tempfile.TemporaryDirectory() as name:
+            library = self.make(Path(name))
+        title, info, clips = extract_theme.read_theme(library)
+        self.assertEqual((title, info["author"], info["description"]), ("Lit", "Tester", "Lit tubes"))
+        fps, canvases = clips["connecting"]
+        self.assertEqual(fps, 15)
+        self.assertGreaterEqual(len(canvases), 5)  # sampling the GIF at 15 fps may round one away
+        self.assertEqual(canvases[0].size, (make_clips.CANVAS_WIDTH, make_clips.HEIGHT))
+        # Each frame shows the lit tube of its picture, and the tubes keep what the scene drew on them before.
+        first = canvases[0]
+        self.assertEqual(first.getpixel((60, 120)), (0, 255, 0))
+        self.assertEqual(first.getpixel((5, 120)), (0, 0, 0))
+        self.assertEqual(first.getpixel((make_clips.TUBE_PITCH + 60, 120)), (0, 0, 0))
+        last = canvases[-1]
+        lit = [tube for tube in range(make_clips.TUBE_COUNT) if last.getpixel((tube * make_clips.TUBE_PITCH + 60, 120)) == (0, 255, 0)]
+        self.assertEqual(len(lit), 1)
+
+    def test_base_changes_one_animation_and_keeps_the_rest(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            base = folder / "base.theme.bin"
+            base.write_bytes(self.make(folder))
+            save_gif(folder / "new.gif", colored_strip(4, (255, 0, 255)))
+            output = folder / "changed.theme.bin"
+            result = subprocess.run([sys.executable, str(ROOT / "tools" / "make_theme.py"), str(output), "--base", str(base),
+                                     "--online", str(folder / "new.gif"), "--gallery"], capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("(kept)", result.stdout)
+            title, info, clips = extract_theme.read_theme(output.read_bytes())
+        self.assertEqual((title, info["license"]), ("Lit", "CC-BY-SA-4.0"))
+        self.assertEqual(len(clips["online"][1]), 4)
+        self.assertEqual(clips["online"][1][0].getpixel((60, 120)), (255, 0, 255))
+        self.assertEqual(clips["boot"][1][0].getpixel((60, 120)), (255, 0, 0))
+
+    def test_a_file_that_is_not_a_theme_is_refused(self):
+        with self.assertRaises(ValueError):
+            extract_theme.read_theme(b"not a theme")
 
 
 if __name__ == "__main__":
