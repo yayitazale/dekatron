@@ -2,7 +2,7 @@
   "name": "Cats",
   "author": "Dekatron",
   "license": "CC-BY-SA-4.0",
-  "description": "A cat in a few quiet strokes, cream on the night: eyes that open in the dark, a walk across the tubes, ears that rise, and a leap",
+  "description": "A cat in a few quiet strokes, cream on the night: eyes that open in the dark, a cat that licks its paw, stretches and walks off, and balls of yarn that pop up",
   "fps": 15,
   "builder": "draw.py",
   "face": {

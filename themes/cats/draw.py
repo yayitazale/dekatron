@@ -5,10 +5,13 @@
 animations() for the theme and face() for its clock face, which uses Fredoka (The Fredoka Project Authors, SIL Open
 Font License, Fredoka-OFL.txt).
 
-Two tones and sharp edges: little changes from one frame to the next, so the theme is small.
+Two tones and sharp edges: little changes from one frame to the next, so the theme is small. The cat that licks
+its paw while the clock connects is the one that stretches and walks off when it joins: online goes on from
+where connecting leaves it.
 """
 
 import math
+import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -23,6 +26,8 @@ NIGHT = (24, 22, 36)
 CREAM, COCOA = (245, 225, 190), (90, 60, 50)
 AMBER = (255, 190, 70)
 PINK = (240, 150, 170)
+SEAT = 2  # the tube where the cat sits and licks its paw
+FLOOR = 214  # the line under its paws
 
 
 def centre(tube):
@@ -33,130 +38,183 @@ def night():
     return Image.new("RGB", (STRIP, HEIGHT), NIGHT)
 
 
-def eye(draw, cx, cy, open_=1.0, look=0.0):
+def spring(t):
+    """0 to 1 with an overshoot and a bounce back, like a spring that settles."""
+    if t <= 0:
+        return 0.0
+    if t >= 1:
+        return 1.0
+    return 1 - math.exp(-6 * t) * math.cos(9 * t)
+
+
+def eye(draw, cx, cy, size=13, open_=1.0, look=0.0):
     """An amber eye with a slit pupil; open_ from 0 (shut, a line) to 1."""
     if open_ <= 0.15:
-        draw.line((cx - 13, cy, cx + 13, cy), fill=AMBER, width=3)
+        draw.line((cx - size, cy, cx + size, cy), fill=AMBER, width=max(3, size // 5))
         return
-    h = 11 * open_
-    draw.ellipse((cx - 13, cy - h, cx + 13, cy + h), fill=AMBER)
-    px = cx + look * 5
-    draw.ellipse((px - 2, cy - h * 0.9, px + 2, cy + h * 0.9), fill=NIGHT)
+    h = size * 0.85 * open_
+    draw.ellipse((cx - size, cy - h, cx + size, cy + h), fill=AMBER)
+    px = cx + look * size * 0.4
+    draw.ellipse((px - size * 0.16, cy - h * 0.9, px + size * 0.16, cy + h * 0.9), fill=NIGHT)
 
 
-def walking_cat(draw, x, base, step, scale=1.0):
-    """The side silhouette of a cat walking to the right, x at its chest and base under its paws; step moves its legs
-    and tail."""
-    s = scale
-    width = max(4, round(9 * s))
-    swing = math.sin(step) * 10 * s
-    for leg, sign in ((x - 40 * s, 1), (x - 28 * s, -1), (x + 6 * s, -1), (x + 18 * s, 1)):  # legs, behind the body
-        draw.line((leg, base - 34 * s, leg + sign * swing, base - 3 * s), fill=CREAM, width=width)
-        draw.ellipse((leg + sign * swing - width * 0.6, base - 5 * s, leg + sign * swing + width * 0.9, base + 1 * s), fill=CREAM)
-    draw.ellipse((x - 52 * s, base - 62 * s, x + 28 * s, base - 26 * s), fill=CREAM)  # body
-    draw.ellipse((x + 4 * s, base - 70 * s, x + 30 * s, base - 40 * s), fill=CREAM)  # chest and neck
-    hx, hy = x + 32 * s, base - 72 * s
-    draw.ellipse((hx - 19 * s, hy - 16 * s, hx + 19 * s, hy + 16 * s), fill=CREAM)  # head
+def rounded_line(draw, points, width):
+    draw.line(points, fill=CREAM, width=width, joint="curve")
+    for x, y in (points[0], points[-1]):
+        draw.ellipse((x - width / 2, y - width / 2, x + width / 2, y + width / 2), fill=CREAM)
+
+
+def head(draw, hx, hy, s, eye_open=True):
+    """A head in profile facing right, with its ears; the eye is a hole in the cream, or a line when shut."""
+    draw.ellipse((hx - 19 * s, hy - 16 * s, hx + 19 * s, hy + 16 * s), fill=CREAM)
     draw.polygon([(hx - 16 * s, hy - 6 * s), (hx - 12 * s, hy - 31 * s), (hx - 1 * s, hy - 13 * s)], fill=CREAM)
     draw.polygon([(hx + 3 * s, hy - 13 * s), (hx + 14 * s, hy - 30 * s), (hx + 17 * s, hy - 5 * s)], fill=CREAM)
-    draw.ellipse((hx + 6 * s, hy - 4 * s, hx + 12 * s, hy + 2 * s), fill=NIGHT)  # the eye, a hole in the cream
+    if eye_open:
+        draw.ellipse((hx + 6 * s, hy - 4 * s, hx + 12 * s, hy + 2 * s), fill=NIGHT)
+    else:
+        draw.line((hx + 5 * s, hy, hx + 13 * s, hy - 1 * s), fill=NIGHT, width=max(2, round(2 * s)))
+
+
+def standing_cat(draw, x, base, step=0.0, scale=1.0, stretch=0.0, walking=True):
+    """A cat on its four legs facing right, x at its chest and base under its paws. step moves the legs and tail;
+    stretch (0 to 1) brings the chest down and the front legs forward, the way cats stretch."""
+    s = scale
+    width = max(4, round(9 * s))
+    swing = math.sin(step) * 10 * s if walking else 0.0
+    drop = stretch * 24 * s  # how far the chest comes down
+    reach = stretch * 26 * s  # how far the front paws go forward
+    hip = (x - 36 * s, base - 46 * s)
+    shoulder = (x + 10 * s, base - 46 * s + drop)
+    for leg, sign in ((x - 40 * s, 1), (x - 28 * s, -1)):  # back legs
+        rounded_line(draw, [(leg, base - 34 * s), (leg + sign * swing, base - 3 * s)], width)
+    for leg, sign in ((x + 6 * s, -1), (x + 18 * s, 1)):  # front legs
+        rounded_line(draw, [(leg, base - 34 * s + drop), (leg + sign * swing + reach, base - 3 * s)], width)
+    rounded_line(draw, [hip, shoulder], round(40 * s))  # the body, tilted when it stretches
+    draw.ellipse((x + 4 * s, base - 70 * s + drop, x + 30 * s, base - 40 * s + drop), fill=CREAM)  # chest and neck
+    head(draw, x + 32 * s + reach * 0.6, base - 72 * s + drop * 1.2, s, eye_open=stretch < 0.6)
     sway = math.sin(step / 2) * 8 * s
-    tail = [(x - 50 * s, base - 50 * s), (x - 68 * s, base - 58 * s), (x - 76 * s, base - 78 * s),
-            (x - 70 * s + sway, base - 96 * s), (x - 58 * s + sway * 1.4, base - 102 * s)]
-    draw.line(tail, fill=CREAM, width=width, joint="curve")
-    draw.ellipse((tail[-1][0] - width / 2, tail[-1][1] - width / 2, tail[-1][0] + width / 2, tail[-1][1] + width / 2), fill=CREAM)
+    rise = stretch * 10 * s  # the tail goes up as the back end does
+    rounded_line(draw, [(x - 50 * s, base - 50 * s), (x - 68 * s, base - 58 * s - rise), (x - 76 * s, base - 78 * s - rise),
+                        (x - 70 * s + sway, base - 96 * s - rise), (x - 58 * s + sway * 1.4, base - 102 * s - rise)], width)
+
+
+def sitting_cat(draw, x, base, lick=0.0, scale=1.0):
+    """A cat sitting facing right, its tail around its paws, a front paw raised to its mouth. lick (0 to 1) brings
+    the head down onto the paw, with the tongue out and the eye shut."""
+    s = scale
+    width = max(4, round(9 * s))
+    rounded_line(draw, [(x - 30 * s, base - 6 * s), (x + 6 * s, base - 2 * s), (x + 30 * s, base - 6 * s)], width)  # the tail, around
+    draw.ellipse((x - 38 * s, base - 52 * s, x + 14 * s, base), fill=CREAM)  # haunch
+    draw.ellipse((x - 26 * s, base - 86 * s, x + 20 * s, base - 22 * s), fill=CREAM)  # body
+    draw.ellipse((x - 4 * s, base - 96 * s, x + 24 * s, base - 50 * s), fill=CREAM)  # chest
+    rounded_line(draw, [(x + 14 * s, base - 40 * s), (x + 16 * s, base - 3 * s)], width)  # the leg it stands on
+    paw = (x + 30 * s, base - 82 * s + lick * 4 * s)
+    rounded_line(draw, [(x + 12 * s, base - 52 * s), (x + 30 * s, base - 64 * s), paw], width)  # the raised one
+    draw.ellipse((paw[0] - 7 * s, paw[1] - 6 * s, paw[0] + 7 * s, paw[1] + 6 * s), fill=CREAM)
+    hx, hy = x + 16 * s + lick * 6 * s, base - 106 * s + lick * 14 * s
+    head(draw, hx, hy, s, eye_open=lick < 0.4)
+    if lick > 0.6:  # the tongue, on the paw
+        draw.ellipse((hx + 14 * s, hy + 9 * s, hx + 22 * s, hy + 15 * s), fill=PINK)
 
 
 def boot():
-    """In the dark, a pair of eyes opens in each tube one after another, looks around and blinks."""
+    """In the dark, a big cat opens its eyes, one in each of the two middle tubes, looks around and blinks."""
     total = 8 * FPS
     frames = []
     for n in range(total):
         t = n / total
         image = night()
         draw = ImageDraw.Draw(image)
-        for tube in range(6):
-            local = (t - 0.1 * tube) / 0.18
-            if local <= 0:
-                continue
-            open_ = min(1.0, local)
-            if t > 0.75 and (n + tube * 5) % 24 < 3:  # a slow blink now and then
+        local = (t - 0.15) / 0.25
+        if local > 0:
+            open_ = min(1.0, local) ** 0.7
+            if t > 0.55 and n % 30 < 3:  # a slow blink now and then
                 open_ = 0.0
-            look = math.sin(t * 5 + tube * 1.7) if t > 0.6 else 0.0
-            cx, cy = centre(tube), 110 + (tube % 3 - 1) * 14
-            eye(draw, cx - 24, cy, open_, look)
-            eye(draw, cx + 24, cy, open_, look)
+            look = math.sin((t - 0.5) * 6) if t > 0.5 else 0.0
+            for tube in (2, 3):
+                eye(draw, centre(tube), 112, 46, open_, look)
         frames.append(image)
     return frames
 
 
+def lick_at(phase):
+    """How far down the head is, along a loop of licks: down onto the paw and back up, twice, then a pause."""
+    u = phase % 1
+    if u < 0.75:
+        return 0.5 - 0.5 * math.cos(2 * math.pi * u / 0.375)
+    return 0.0
+
+
 def connecting():
-    """A cat walks across the six tubes, once a loop, along a thin line of floor."""
+    """The cat sits in the third tube and licks its paw, over and over."""
     total = 6 * FPS
-    base = 205
     frames = []
     for n in range(total):
-        t = n / total
         image = night()
         draw = ImageDraw.Draw(image)
-        draw.line((0, base + 2, STRIP, base + 2), fill=(60, 56, 78), width=2)
-        walking_cat(draw, -110 + (STRIP + 220) * t, base, n * 0.8, 1.25)
+        sitting_cat(draw, centre(SEAT) - 6, FLOOR, lick_at(n / (2 * FPS)), 1.0)
         frames.append(image)
     return frames
 
 
 def online():
-    """Ears rise at the bottom of every tube at once, and amber eyes open under them."""
-    total = 3 * FPS
+    """It goes on from connecting: the cat stops licking, gets up, stretches and walks off to the right."""
+    total = 5 * FPS
+    x0 = centre(SEAT) - 6
     frames = []
     for n in range(total):
-        t = n / total
-        rise = min(1.0, t / 0.4) ** 0.5
         image = night()
         draw = ImageDraw.Draw(image)
-        for tube in range(6):
-            cx, top = centre(tube), HEIGHT - 70 * rise
-            draw.ellipse((cx - 50, top, cx + 50, top + 120), fill=CREAM)
-            draw.polygon([(cx - 46, top + 30), (cx - 40, top - 22), (cx - 12, top + 6)], fill=CREAM)
-            draw.polygon([(cx + 46, top + 30), (cx + 40, top - 22), (cx + 12, top + 6)], fill=CREAM)
-            draw.polygon([(cx - 39, top + 18), (cx - 36, top - 8), (cx - 20, top + 6)], fill=PINK)
-            draw.polygon([(cx + 39, top + 18), (cx + 36, top - 8), (cx + 20, top + 6)], fill=PINK)
-            if t > 0.5:
-                open_ = min(1.0, (t - 0.5) / 0.2)
-                for side in (-1, 1):
-                    ex, ey = cx + side * 20, top + 38
-                    if open_ <= 0.15:
-                        draw.line((ex - 9, ey, ex + 9, ey), fill=COCOA, width=3)
-                    else:
-                        draw.ellipse((ex - 9, ey - 8 * open_, ex + 9, ey + 8 * open_), fill=COCOA)
+        if n < 6:  # the last lick ends, the head comes up
+            sitting_cat(draw, x0, FLOOR, max(0.0, 0.6 - n * 0.12))
+        elif n < 34:  # it stands and stretches, down and up again
+            u = (n - 6) / 28
+            standing_cat(draw, x0, FLOOR, scale=1.0, stretch=math.sin(math.pi * u) ** 1.5, walking=False)
+        else:  # and walks away, faster and faster
+            u = (n - 34) / (total - 34)
+            standing_cat(draw, x0 + (STRIP - x0 + 120) * u ** 1.3, FLOOR, step=(n - 34) * 0.9, scale=1.0)
         frames.append(image)
     return frames
 
 
+YARNS = [(CREAM, (210, 186, 150)), (AMBER, (205, 140, 40)), (PINK, (200, 110, 130)), ((170, 160, 210), (125, 115, 170))]
+
+
+def yarn(draw, cx, cy, r, colors, turn):
+    """A ball of yarn: a disc with the bands of its thread, and a loose end."""
+    main, band = colors
+    draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=main)
+    for k in range(3):
+        a = turn + k * 1.05
+        off = (k - 1) * r * 0.42
+        x0, y0 = cx + math.cos(a + 1.57) * off, cy + math.sin(a + 1.57) * off
+        span = math.sqrt(max(0.0, r * r - off * off)) * 0.92
+        draw.line((x0 - math.cos(a) * span, y0 - math.sin(a) * span, x0 + math.cos(a) * span, y0 + math.sin(a) * span),
+                  fill=band, width=max(2, round(r * 0.12)))
+    draw.line((cx + r * 0.7, cy + r * 0.7, cx + r * 1.2, cy + r * 1.05, cx + r * 1.5, cy + r * 0.95), fill=main, width=max(2, round(r * 0.1)), joint="curve")
+
+
 def countdown_end():
-    """A cat leaps from one end of the clock to the other in a high arc, and lands."""
+    """Balls of yarn of every size pop up all over the six tubes with a bounce, one after another."""
+    rng = random.Random(11)
     total = 6 * FPS
-    base = 228
+    balls = []
+    for k in range(30):
+        tube = k % 6 if k < 24 else rng.randrange(6)
+        r = rng.choice((14, 18, 22, 28, 36))
+        balls.append({"x": centre(tube) + rng.uniform(-(WIDTH / 2 - r - 8), WIDTH / 2 - r - 8), "y": rng.uniform(r + 10, HEIGHT - r - 14),
+                      "r": r, "start": k * 2 + rng.randrange(3), "colors": rng.choice(YARNS), "turn": rng.uniform(0, math.pi)})
     frames = []
     for n in range(total):
-        t = n / total
         image = night()
         draw = ImageDraw.Draw(image)
-        if t < 0.15:  # crouched on the left, ready
-            walking_cat(draw, 80, base + 6 * min(1, t / 0.1), 0, 1.1)
-        elif t < 0.75:  # the leap
-            u = (t - 0.15) / 0.6
-            x = 80 + (STRIP - 170) * u
-            y = base - math.sin(math.pi * u) * 80
-            walking_cat(draw, x, y, 0.9, 1.1)
-            for k in range(1, 4):  # a short trail of dots behind it
-                pu = max(0.0, u - 0.04 * k)
-                px = 80 + (STRIP - 170) * pu - 60
-                py = base - math.sin(math.pi * pu) * 80 - 50
-                draw.ellipse((px - 3, py - 3, px + 3, py + 3), fill=AMBER)
-        else:  # landed on the right, with a small bounce, and its tail up
-            u = (t - 0.75) / 0.25
-            walking_cat(draw, STRIP - 90, base - abs(math.sin(u * math.pi * 2)) * 8 * (1 - u), u * 3, 1.1)
+        for ball in balls:
+            age = n - ball["start"]
+            if age < 0:
+                continue
+            size = ball["r"] * spring(age / 12)
+            if size > 2:
+                yarn(draw, ball["x"], ball["y"], size, ball["colors"], ball["turn"])
         frames.append(image)
     return frames
 
