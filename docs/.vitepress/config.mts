@@ -35,6 +35,7 @@ export default defineConfig({
         text: 'Guide',
         items: [
           { text: 'Install', link: '/guide/getting-started' },
+          { text: 'Install from the browser', link: '/guide/browser' },
           { text: 'Using the clock', link: '/guide/using' },
           { text: 'Updating', link: '/guide/updating' },
           { text: 'Is it safe?', link: '/guide/safety' },
