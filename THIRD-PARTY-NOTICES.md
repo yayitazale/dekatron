@@ -63,3 +63,11 @@ The installer in the browser of the website (`docs/guide/browser.md`) bundles ve
 ## Staatliches
 
 `themes/off-road/Staatliches-Regular.woff` is Staatliches by The Staatliches Project Authors, from [Fontsource](https://fontsource.org/fonts/staatliches), under the SIL Open Font License 1.1, whose text is in `themes/off-road/Staatliches-OFL.txt`. It is not modified; the digits of the Off Road clock face are drawn with it.
+
+## Orbitron
+
+`themes/space/Orbitron-SemiBold.woff` is Orbitron SemiBold by The Orbitron Project Authors, from [Fontsource](https://fontsource.org/fonts/orbitron), under the SIL Open Font License 1.1, whose text is in `themes/space/Orbitron-OFL.txt`. It is not modified; the digits of the Space clock face are drawn with it.
+
+## Exo 2
+
+`themes/nixie/Exo2-ExtraLight.woff` is Exo 2 ExtraLight by The Exo 2 Project Authors, from [Fontsource](https://fontsource.org/fonts/exo-2), under the SIL Open Font License 1.1, whose text is in `themes/nixie/Exo2-OFL.txt`. It is not modified; the digits of the Nixie Tube clock face are drawn with it.

@@ -111,6 +111,24 @@ class DrawnStyleTest(unittest.TestCase):
             self.assertEqual(report.info["license"], "CC-BY-SA-4.0")
             self.assertEqual((out / face["preview"]).read_bytes()[1:4], b"PNG")
 
+    def test_a_face_of_its_own_goes_to_the_faces_of_the_gallery(self):
+        with tempfile.TemporaryDirectory() as name:
+            themes, out = Path(name) / "themes", Path(name) / "out"
+            folder = themes / "glow"
+            folder.mkdir(parents=True)
+            (folder / "face.py").write_text(DRAW, encoding="utf-8")
+            (folder / "theme.json").write_text(json.dumps({"author": "Tester", "license": "CC-BY-SA-4.0",
+                                                           "face": {"name": "Glow", "builder": "face.py"}}), encoding="utf-8")
+            result = run(themes, out)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+            self.assertEqual(index["themes"], [])
+            face = index["faces"][0]
+            self.assertEqual((face["id"], face["name"], face["license"]), ("glow", "Glow", "CC-BY-SA-4.0"))
+            report = check_bin.check((out / face["file"]).read_bytes(), gallery=True)
+            self.assertTrue(report.ok, report.problems)
+            self.assertEqual(report.type, "face")
+
     def test_a_builder_outside_the_folder_is_refused(self):
         with tempfile.TemporaryDirectory() as name:
             themes = Path(name) / "themes"

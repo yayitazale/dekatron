@@ -1,6 +1,6 @@
 # Themes
 
-A theme is **four animations that cross the six tubes**, with lights that follow the picture: when the clock starts, while it connects, when it is connected, and at the end of a countdown. Most come with a **clock face** in a font that goes with them. Download the files and upload them in **Files** on the page of your clock: a theme keeps your faces, and a face goes to a free place or replaces the one you choose.
+A theme is **four animations that cross the six tubes**, with lights that follow the picture: when the clock starts, while it connects, when it is connected, and at the end of a countdown. Most come with a **clock face** in a font that goes with them, and under them there are faces of their own. Download the files and upload them in **Files** on the page of your clock: a theme keeps your faces, and a face goes to a free place or replaces the one you choose.
 
 <ThemeGallery />
 
