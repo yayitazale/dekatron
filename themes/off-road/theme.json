@@ -1,0 +1,9 @@
+{
+  "name": "Off Road",
+  "author": "Dekatron",
+  "license": "CC-BY-SA-4.0",
+  "description": "A 4x4 of its own over the hills at dusk: a sun that comes up, bumpy ground that rolls by, a jump over a crest and a splash of mud",
+  "fps": 15,
+  "builder": "draw.py",
+  "face": {"name": "Off Road", "description": "Staatliches in sand over the contour lines of a map"}
+}
