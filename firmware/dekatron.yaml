@@ -1,0 +1,19 @@
+# What a clock adopted in the ESPHome dashboard of Home Assistant builds: the full profile, with the components
+# taken from this repository on GitHub. The dashboard imports this file as a package (see dashboard_import in
+# full.yaml) and adds the name, the Wi-Fi and the key of the API of the clock.
+substitutions:
+  name: elekstube
+  timezone: Europe/Madrid
+  components: github://yayitazale/dekatron@main
+
+esphome:
+  name: ${name}
+  friendly_name: EleksTube IPS
+
+packages:
+  board: !include boards/elekstube-ips-gen2.yaml
+  core: !include packages/core.yaml
+  onboarding: !include packages/onboarding.yaml
+  telemetry: !include packages/telemetry.yaml
+  ha_api: !include packages/ha-api.yaml
+  web: !include packages/web.yaml
