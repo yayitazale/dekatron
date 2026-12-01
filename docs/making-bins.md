@@ -26,6 +26,22 @@ python tools/make_theme.py surf.theme.bin --name Surf --author "Your name" --lic
 
 Pictures of another size are scaled to fill the strip and cropped, so make them 1370 × 240 for what you see to be what you get. The tool prints the size of each animation, and then the problems and warnings of the checker. If it says the theme is too big, use fewer frames, a lower `--fps` or flatter colors.
 
+## Changing one animation of a theme
+
+To take the animations out of any theme file, as GIFs of the whole strip that `make_theme.py` takes back:
+
+```bash
+python tools/extract_theme.py surf.theme.bin surf/
+```
+
+To change only some of them, start from the theme with `--base` and give only the new ones. The others, and the name, author, license and description, are kept; any of them given here wins:
+
+```bash
+python tools/make_theme.py surf2.theme.bin --base surf.theme.bin --online new-online.mp4 --gallery
+```
+
+The four animations share one palette, so the kept ones are drawn again with the colors of the new one: keep the same style.
+
 ## A face from a font or from pictures
 
 ```bash
@@ -57,15 +73,7 @@ Each problem is `rule: what is wrong and how to fix it`. An assistant should run
 
 ## Prompts for an AI assistant
 
-With a terminal, paste something like:
-
-> Read `docs/making-bins.md` in this repository. Make me a theme called "Surf" for the Dekatron clock: waves and a surfboard, in warm colors, four short animations (boot, connecting, online, countdown_end) of 1370 × 240 pixels at 15 fps, drawn by you with Python and Pillow. Build it with `tools/make_theme.py`, license CC-BY-SA-4.0, author "Me". Run `tools/check_bin.py --gallery` and fix every problem until there is none. Give me the path of the `.bin`.
-
-For a face:
-
-> Read `docs/making-bins.md`. Make me a clock face called "Neon" with the font at `./MyFont.ttf` in blue, with `tools/make_face.py`. Check it and give me the path of the `.bin`.
-
-Without a terminal, ask the assistant for the pictures only (four GIFs of 1370 × 240, or ten PNG of 135 × 240) and make the file with the creator on the site, which runs in your browser.
+[Create with an AI](/create/ai) has prompts to paste for a new theme, a face, one changed animation or a video of your own, with an assistant that has a terminal or with a chat that has none.
 
 ## Putting it on the clock
 

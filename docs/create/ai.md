@@ -16,6 +16,20 @@ For a face from a font:
 Read docs/making-bins.md in this repository. Make me a clock face called "Neon" with the font at ./MyFont.ttf in blue, with tools/make_face.py, license CC-BY-SA-4.0, author "Me". Check it with tools/check_bin.py --gallery and give me the path of the .bin.
 ```
 
+To change only one animation of a theme you already have, as a `.bin` from the gallery, the page of your clock (Files, Download theme) or your own:
+
+```text
+Read docs/making-bins.md in this repository. In the Dekatron theme at ./space.theme.bin, change only the animation "online" (the clock has just joined the Wi-Fi): make a new one of 1370 x 240 pixels at 15 fps, about 4 seconds, in the same style as the rest of the theme. First take the animations out with tools/extract_theme.py and look at a few frames, so that the new one matches. Build the new theme with tools/make_theme.py --base ./space.theme.bin --online <your animation>, keeping the other three. Run tools/check_bin.py and fix every problem until there is none. Give me the path of the .bin.
+```
+
+To turn a GIF or a video of your own into one animation of a theme:
+
+```text
+Read docs/making-bins.md in this repository. Turn ./my-clip.mp4 into the animation "countdown_end" of the Dekatron theme at ./space.theme.bin. Cut it to its best 6 seconds, make it 1370 x 240 pixels at 15 fps so that the important part is inside the six tubes and not in the gaps between them, and use few colors. Build it with tools/make_theme.py --base ./space.theme.bin --countdown_end <the result>. Run tools/check_bin.py and fix every problem until there is none (if the theme is too big, fewer frames or flatter colors). Give me the path of the .bin.
+```
+
+The four animations are `boot` (the clock starts), `connecting` (looking for the Wi-Fi, it may loop), `online` (it has joined) and `countdown_end` (a countdown has ended).
+
 ## With a chat that has no terminal
 
 Ask for the pictures only, and make the file in the [creator](/creator/index.html){target="_self"}:
