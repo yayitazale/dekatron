@@ -29,7 +29,7 @@ def write_backup(folder, data=None, mac=MAC):
 
 def factory_image(size=0x2E0000 + 1000):
     image = bytearray(b"\xff" * size)
-    image[0] = 0xE9
+    image[0x1000] = 0xE9
     image[0x20000] = 0xE9
     return bytes(image)
 

@@ -285,8 +285,24 @@ class Clock:
             raise InstallError(f"This is a {self.chip} with {self.flash} of flash, and an EleksTube IPS Gen2 has an {CHIP} with 4MB. "
                                "Stop here: it is not the clock Dekatron is made for (a Gen1 or a clone?)")
 
+    def slow_down(self):
+        """Back to 115200 baud, which every cable takes: some CH340 lose bytes at 460800 in a long reading."""
+        if self.esp._port.baudrate != 115200:
+            print("Going on at 115200 baud, slower but sure...", flush=True)
+            self.esp.change_baud(115200)
+
     def read(self):
-        return self.cmds.read_flash(self.esp, 0, FLASH_BYTES)
+        for attempt in range(3):
+            try:
+                data = self.cmds.read_flash(self.esp, 0, FLASH_BYTES)
+                if len(data) == FLASH_BYTES:
+                    return data
+            except Exception as error:
+                if not type(error).__module__.startswith("esptool") or attempt == 2:
+                    raise
+                print(f"The reading failed ({error}).", flush=True)
+            self.slow_down()
+        raise InstallError("The flash could not be read whole. Use another cable or USB port and retry")
 
     def write(self, image, erase=True):
         if erase:
@@ -397,7 +413,8 @@ def cmd_flash(args):
         if not match:
             raise InstallError(f"There is no theme {args.theme!r}. The themes are: {', '.join(theme['id'] for theme in themes)}")
         image = with_theme(factory, download(args.site + "themes/" + match["file"], match["sha256"]))
-    if len(image) > FLASH_BYTES or image[0:1] != b"\xe9":
+    # The bootloader of the ESP32 is at 0x1000 and the app at 0x20000; before them the image is erased flash.
+    if len(image) > FLASH_BYTES or len(image) <= 0x20000 or image[0x1000] != 0xE9 or image[0x20000] != 0xE9:
         raise InstallError("This is not a factory image for the 4 MB of the clock")
 
     clock = Clock(args.port)
@@ -605,6 +622,12 @@ def main(argv=None):
         args.function(args)
     except InstallError as error:
         print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+    except Exception as error:
+        if not type(error).__module__.startswith(("esptool", "serial")):
+            raise
+        print(f"ERROR: the clock stopped answering: {error}. Unplug it and plug it again, try another cable or USB port, "
+              "and run the same command again", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("ERROR: stopped by hand. If it was writing the flash, run the same command again before unplugging", file=sys.stderr)
