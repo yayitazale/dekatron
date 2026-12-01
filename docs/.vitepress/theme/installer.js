@@ -31,10 +31,13 @@ export function backupName(mac, when) {
   return `dekatron-flash-${macBytes(mac).map((byte) => byte.toString(16).padStart(2, '0')).join('')}-${stamp}.bin`;
 }
 
-// The factory image of a profile in versions.json, or an explanation.
-export function pickFactory(versions, profile) {
+// The factory image of a profile in versions.json, or an explanation. It comes over https, or from the site that
+// serves this page (a preview of the site on localhost, to try a build before a release).
+export function pickFactory(versions, profile, origin = '') {
   const factory = versions && versions.firmware && versions.firmware[profile] && versions.firmware[profile].factory;
-  if (!factory || !/^https:\/\//.test(factory.url || '') || !/^[0-9a-f]{64}$/.test(factory.sha256 || '')) {
+  const url = (factory && factory.url) || '';
+  const allowed = /^https:\/\//.test(url) || (origin !== '' && url.startsWith(origin + '/'));
+  if (!factory || !allowed || !/^[0-9a-f]{64}$/.test(factory.sha256 || '')) {
     return { error: `The release has no factory image for ${profile}.` };
   }
   return { version: String(versions.latest), url: factory.url, sha256: factory.sha256 };
@@ -90,7 +93,7 @@ export function md5(bytes) {
 // Improv over serial (https://www.improv-wifi.com/serial/): "IMPROV", version 1, type, length, data, checksum.
 const HEADER = [0x49, 0x4d, 0x50, 0x52, 0x4f, 0x56];
 export const IMPROV = { STATE: 1, ERROR: 2, RPC: 3, RESULT: 4 };
-export const RPC = { WIFI: 1, STATE: 2, INFO: 3 };
+export const RPC = { WIFI: 1, STATE: 2, INFO: 3, SCAN: 4 };
 export const STATES = { 2: 'ready', 3: 'joining the Wi-Fi', 4: 'on the Wi-Fi' };
 export const ERRORS = { 1: 'invalid packet', 2: 'unknown command', 3: 'could not connect to that Wi-Fi', 255: 'unknown error' };
 
@@ -137,3 +140,18 @@ export function improvStrings(data) {
   for (let at = 2; at < data.length; at += 1 + data[at]) strings.push(new TextDecoder().decode(data.slice(at + 1, at + 1 + data[at])));
   return { command: data[0], strings };
 }
+
+// The answers to a scan (RPC.SCAN): one result per network with its name, signal (dBm) and "YES" when it has a
+// password, and an empty one at the end. The same name from several access points is shown once, the strongest.
+export function improvNetworks(results) {
+  const best = new Map();
+  for (const strings of results) {
+    const [name, rssi, secured] = strings;
+    if (!name) continue;
+    const network = { ssid: name, rssi: Number(rssi) || -100, secured: secured === 'YES' };
+    if (!best.has(name) || best.get(name).rssi < network.rssi) best.set(name, network);
+  }
+  return [...best.values()].sort((a, b) => b.rssi - a.rssi);
+}
+
+export const signalBars = (rssi) => (rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1);

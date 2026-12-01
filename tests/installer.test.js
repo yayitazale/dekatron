@@ -25,6 +25,10 @@ test("the factory image is taken from versions.json only with https and its chec
   assert.ok(installer.pickFactory(versions, "clock").error);
   versions.firmware.full.factory.url = "http://x/f.bin";
   assert.ok(installer.pickFactory(versions, "full").error);
+  // A preview of the site may serve its own build.
+  versions.firmware.full.factory.url = "http://localhost:4173/dekatron/f.bin";
+  assert.ok(!installer.pickFactory(versions, "full", "http://localhost:4173").error);
+  assert.ok(installer.pickFactory(versions, "full", "http://localhost:41").error);
 });
 
 test("a theme replaces the store of the factory image", () => {
@@ -62,4 +66,10 @@ test("Improv packets are found among the log of the clock, also when cut", () =>
   ({ packets, rest } = installer.improvParse(new Uint8Array([...rest, ...result.slice(12)])));
   assert.strictEqual(packets.length, 1);
   assert.deepStrictEqual(installer.improvStrings(packets[0].data), { command: 1, strings: ["http://192.168.1.198"] });
+});
+
+test("a scan lists each network once, the strongest first", () => {
+  const networks = installer.improvNetworks([["Home", "-70", "YES"], ["Cafe", "-50", "NO"], ["Home", "-60", "YES"], []]);
+  assert.deepStrictEqual(networks, [{ ssid: "Cafe", rssi: -50, secured: false }, { ssid: "Home", rssi: -60, secured: true }]);
+  assert.deepStrictEqual([-50, -60, -70, -90].map(installer.signalBars), [4, 3, 2, 1]);
 });
