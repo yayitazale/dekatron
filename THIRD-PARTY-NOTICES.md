@@ -31,3 +31,11 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ## Aileron
 
 The built-in clock faces and text are drawn with Aileron Regular by Sora Sagano, through the default font of Pillow. It is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+## esptool-js
+
+The installer in the browser of the website (`docs/guide/browser.md`) bundles version 0.7.1 of [esptool-js](https://github.com/espressif/esptool-js), by Espressif Systems, which is under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and compatible with the GPL v3. It is not modified, and its license travels with it in the built site.
+
+## esptool
+
+`tools/install.py` runs [esptool](https://github.com/espressif/esptool) by Espressif Systems, under the GPL v2 or later, which it installs from PyPI and does not copy.
