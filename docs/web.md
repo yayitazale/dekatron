@@ -4,7 +4,7 @@ Open `http://<clock>/` in a browser, on a phone or a computer on the same networ
 
 It is in English, light or dark following your device, and made for a phone first. It has three tabs.
 
-- **Clock:** the theme and its digits, and the controls of the clock: displays (on and brightness), lights (on, color, brightness, effect), the display (12 or 24 hours, zero before the hour, digit change, night mode) and a countdown.
+- **Clock:** the theme, its digits and its screensaver, and the controls of the clock: displays (on and brightness), lights (on, color, brightness, effect), the display (12 or 24 hours, zero before the hour, digit change, night mode) and a countdown.
 - **Files:** upload a theme or a firmware, see the theme of the clock, and keep a copy of it.
 - **Settings:** timezone, a password, the firmware and its updates, and a few details of the clock.
 

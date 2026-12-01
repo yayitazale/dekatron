@@ -22,6 +22,7 @@ ElekstubeIps = cg.esphome_ns.namespace("elekstube_ips").class_("ElekstubeIps", c
 # never disagree and what is saved stays saved. Each is optional: what is left out is not offered.
 ENTITIES = {
     "displays": switch.Switch,
+    "screensaver": switch.Switch,
     "brightness": number.Number,
     "night": switch.Switch,
     "night_brightness": number.Number,

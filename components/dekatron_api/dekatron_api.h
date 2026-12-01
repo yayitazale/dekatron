@@ -36,6 +36,7 @@ class DekatronApi : public Component, public AsyncWebHandler {
   void set_web_server_base(web_server_base::WebServerBase *base) { this->base_ = base; }
   void set_tubes(elekstube_ips::ElekstubeIps *tubes) { this->tubes_ = tubes; }
   void set_displays(switch_::Switch *entity) { this->displays_ = entity; }
+  void set_screensaver(switch_::Switch *entity) { this->screensaver_ = entity; }
   void set_brightness(number::Number *entity) { this->brightness_ = entity; }
   void set_night(switch_::Switch *entity) { this->night_ = entity; }
   void set_night_brightness(number::Number *entity) { this->night_brightness_ = entity; }
@@ -79,6 +80,7 @@ class DekatronApi : public Component, public AsyncWebHandler {
   web_server_base::WebServerBase *base_{nullptr};
   elekstube_ips::ElekstubeIps *tubes_{nullptr};
   switch_::Switch *displays_{nullptr};
+  switch_::Switch *screensaver_{nullptr};
   number::Number *brightness_{nullptr};
   switch_::Switch *night_{nullptr};
   number::Number *night_brightness_{nullptr};
