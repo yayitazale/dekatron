@@ -17,7 +17,9 @@ where the sources are files or folders inside themes/ID/, or a theme drawn by a 
 
 where themes/ID/draw.py has animations(), which gives {role: [frames of 1370 x 240]}, and face(), which gives the
 ten digits of 135 x 240 of the clock face that goes with the theme. A face can also come from a folder of
-pictures, "face": {"name": "...", "images": "digits/"} with 0.png to 9.png.
+pictures, "face": {"name": "...", "images": "digits/"} with 0.png to 9.png, or from a script of its own,
+"face": {"name": "...", "builder": "face.py"}. A folder with a face and no theme is a face of its own in the
+gallery: {"author": "...", "license": "...", "face": {"name": "Nixie", "builder": "face.py"}}.
 
 Every theme and face is checked with tools/check_bin.py --gallery, and the build fails if one does not pass.
 The result goes to --out: ID.theme.bin, ID.gif (a preview of the six tubes), ID.face.bin and ID.face.png when the
@@ -51,6 +53,11 @@ def preview(canvases, fps, path):
 
 def build_one(folder, out, report):
     config = json.loads((folder / "theme.json").read_text(encoding="utf-8"))
+    if "builder" not in config and "sources" not in config and "face" in config:
+        # A face of its own, with no theme: it goes to the faces of the gallery.
+        face = build_face(folder, config, out, report)
+        return "face", {"id": folder.name, "author": config.get("author", ""), "license": config.get("license", ""),
+                        "description": config["face"].get("description", ""), **face}
     if config.get("builder") == "make_scenes":
         import make_scenes
         library, made = make_scenes.build_space(report)
@@ -91,28 +98,29 @@ def build_one(folder, out, report):
     }
     if "face" in config:
         entry["face"] = build_face(folder, config, out, report)
-    return entry
+    return "theme", entry
 
 
 def load_builder(folder, name):
     path = folder / name
     if path.parent != folder or not path.is_file():
         raise ValueError(f"{folder.name}: there is no {name} in the folder of the theme")
-    spec = importlib.util.spec_from_file_location(f"dekatron_theme_{folder.name.replace('-', '_')}", path)
+    spec = importlib.util.spec_from_file_location(f"dekatron_theme_{folder.name.replace('-', '_')}_{path.stem}", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
 def build_face(folder, config, out, report):
-    """The clock face that goes with a theme: drawn by the builder of the theme, or from a folder of pictures."""
+    """The clock face of a folder: drawn by a script of its own ("builder" in the face), by the builder of the
+    theme, or from a folder of pictures."""
     face = config["face"]
     info = {key: config[key] for key in ("author", "license") if config.get(key)}
     info.update({key: face[key] for key in ("author", "license", "description") if face.get(key)})
     if "images" in face:
         jpegs = load_face(folder / face["images"])
     else:
-        digits = load_builder(folder, config["builder"]).face()
+        digits = load_builder(folder, face.get("builder") or config["builder"]).face()
         if len(digits) != 10:
             raise ValueError(f"{folder.name}: face() gives {len(digits)} pictures and a face has ten")
         jpegs = [encode_jpeg(fit_image(digit)) for digit in digits]
@@ -153,15 +161,16 @@ def main():
     if not folders:
         sys.exit("No themes found")
     args.out.mkdir(parents=True, exist_ok=True)
-    index = []
+    index = {"themes": [], "faces": []}
     try:
         for folder in folders:
             print(f"== {folder.name}")
-            index.append(build_one(folder, args.out, print))
+            kind, entry = build_one(folder, args.out, print)
+            index[kind + "s"].append(entry)
     except (ValueError, OSError) as error:
         sys.exit(str(error))
-    (args.out / "index.json").write_text(json.dumps({"themes": index}, indent=2) + "\n", encoding="utf-8")
-    print(f"{len(index)} themes in {args.out}")
+    (args.out / "index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+    print(f"{len(index['themes'])} themes and {len(index['faces'])} faces in {args.out}")
 
 
 if __name__ == "__main__":
