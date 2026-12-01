@@ -1,0 +1,9 @@
+{
+  "name": "Cats",
+  "author": "Dekatron",
+  "license": "CC-BY-SA-4.0",
+  "description": "Six cats of six coats: they peek up and blink, chase a ball of yarn, leave paw prints and jump with joy",
+  "fps": 15,
+  "builder": "draw.py",
+  "face": {"name": "Cats", "description": "Fredoka in cocoa on a cream card with cat ears"}
+}

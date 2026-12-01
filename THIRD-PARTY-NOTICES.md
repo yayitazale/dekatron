@@ -47,3 +47,7 @@ The installer in the browser of the website (`docs/guide/browser.md`) bundles ve
 ## Poppins
 
 `themes/material/Poppins-ExtraBold.woff` is Poppins ExtraBold by The Poppins Project Authors, from [Fontsource](https://fontsource.org/fonts/poppins), under the SIL Open Font License 1.1, whose text is in `themes/material/Poppins-OFL.txt`. It is not modified; the digits of the Material clock face are drawn with it.
+
+## Fredoka
+
+`themes/cats/Fredoka-SemiBold.woff` is Fredoka SemiBold by The Fredoka Project Authors, from [Fontsource](https://fontsource.org/fonts/fredoka), under the SIL Open Font License 1.1, whose text is in `themes/cats/Fredoka-OFL.txt`. It is not modified; the digits of the Cats clock face are drawn with it.
