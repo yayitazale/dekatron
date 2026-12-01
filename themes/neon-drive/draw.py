@@ -108,19 +108,21 @@ def palm(draw, x, height, sway=0.0):
 PALMS = ((40, 128), (285, 100), (560, 70), (1050, 118), (1300, 96))
 
 
-def car(draw, x, y=HORIZON + 30, lights=True):
-    """A wedge sports car seen from the side, facing right: nothing modelled on a real one."""
-    body = [(x, y + 26), (x + 8, y + 12), (x + 70, y + 6), (x + 110, y - 10), (x + 150, y - 10), (x + 178, y + 4),
-            (x + 214, y + 10), (x + 220, y + 26)]
-    draw.polygon(body, fill=WHITE)
-    draw.polygon([(x + 104, y - 6), (x + 116, y - 22), (x + 150, y - 22), (x + 170, y - 6)], fill=CYAN)
-    draw.line((x + 4, y + 18, x + 214, y + 18), fill=PINK, width=3)
-    for wheel in (x + 46, x + 176):
-        draw.ellipse((wheel - 17, y + 14, wheel + 17, y + 48), fill=(8, 4, 16))
-        draw.ellipse((wheel - 7, y + 24, wheel + 7, y + 38), fill=(150, 150, 170))
-    draw.rectangle((x, y + 14, x + 6, y + 20), fill=(255, 40, 60))
-    if lights:
-        draw.polygon([(x + 220, y + 12), (x + 300, y + 4), (x + 300, y + 30)], fill=(255, 240, 180))
+def car(draw, x, y=HORIZON + 69):
+    """An open-top sports car seen from the side, facing right, with a driver in shades: nothing modelled on a real
+    one. y is the line under its body; the wheels sit on it."""
+    draw.polygon([(x, y - 16), (x + 4, y - 32), (x + 150, y - 36), (x + 226, y - 26), (x + 230, y - 14), (x + 226, y - 8),
+                  (x + 4, y - 8)], fill=WHITE)
+    draw.line((x + 150, y - 36, x + 128, y - 56), fill=CYAN, width=5)  # the windscreen
+    draw.ellipse((x + 96, y - 62, x + 116, y - 42), fill=(40, 20, 50))  # the driver
+    draw.line((x + 100, y - 54, x + 118, y - 54), fill=(10, 10, 10), width=4)  # and the shades
+    draw.line((x + 6, y - 20, x + 224, y - 22), fill=PINK, width=3)
+    draw.rectangle((x, y - 30, x + 6, y - 24), fill=(255, 40, 60))  # tail light
+    draw.line((x + 216, y - 27, x + 230, y - 25), fill=(255, 240, 200), width=3)  # headlight
+    for wheel in (x + 46, x + 184):
+        draw.ellipse((wheel - 19, y - 27, wheel + 19, y + 11), fill=GROUND)  # the arch
+        draw.ellipse((wheel - 16, y - 24, wheel + 16, y + 8), fill=(8, 4, 16))
+        draw.ellipse((wheel - 7, y - 15, wheel + 7, y - 1), fill=(150, 150, 170))
 
 
 def scene(rise=60, offset=0.0, palms=True, car_x=None, lit=1.0, brightness=1.0, sway=0.0):
