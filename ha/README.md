@@ -22,7 +22,7 @@ The digits and the animations come with the theme, which is uploaded from the pa
 
 ## The screensaver
 
-The Screensaver switch plays the screensaver of the theme over the time, until it is turned off, a button of the clock is pressed or a countdown starts. Its state follows the clock, so an automation sees when someone turned it off by hand. For example, on at night and when nobody is home:
+The Screensaver switch plays the screensaver of the theme over the time, until it is turned off, a button of the clock is pressed or a countdown starts. The **Power** button turns it on too. Its state follows the clock, so an automation sees when someone turned it off by hand. For example, on at night and when nobody is home:
 
 ```yaml
 automation:

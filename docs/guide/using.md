@@ -26,13 +26,14 @@ The lights under the tubes follow the theme: in its **Theme** effect each one ta
 
 ## Buttons
 
-Any press while the screensaver is on only turns it off.
+Any short press while the screensaver is on only turns it off.
 
 | Button | What it does |
 | --- | --- |
 | **Left**, **right** | Lower and raise the brightness, the night one at night |
 | **Mode** | Starts a countdown |
-| **Power** | Turns the screens off and on |
+| **Power** | Turns the screensaver on and off. With the screens off, turns them on |
+| **Power**, held for a second | Turns the screens off and on |
 | **Mode**, held for 10 seconds | Forgets the Wi-Fi |
 
 ## Home Assistant

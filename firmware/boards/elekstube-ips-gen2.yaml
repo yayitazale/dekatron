@@ -48,7 +48,14 @@ binary_sensor:
     pin: {number: GPIO34, mode: INPUT, inverted: true}
     filters: [delayed_on_off: 30ms]
     on_press:
-      - script.execute: press_power
+      - script.execute: watch_power_hold
+    on_release:
+      - script.stop: watch_power_hold
+    on_click:
+      - min_length: 30ms
+        max_length: 990ms
+        then:
+          - script.execute: press_power
 
 light:
   - platform: esp32_rmt_led_strip
