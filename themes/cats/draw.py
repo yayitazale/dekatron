@@ -6,7 +6,7 @@ animations() for the theme and face() for its clock face, which uses Fredoka (Th
 Font License, Fredoka-OFL.txt).
 
 Two tones and sharp edges: little changes from one frame to the next, so the theme is small. The screensaver is the
-cat that sits and licks its paw, over and over.
+pair of eyes of the startup, looking around in the dark.
 """
 
 import math
@@ -25,8 +25,6 @@ NIGHT = (24, 22, 36)
 CREAM, COCOA = (245, 225, 190), (90, 60, 50)
 AMBER = (255, 190, 70)
 PINK = (240, 150, 170)
-SEAT = 2  # the tube where the cat sits and licks its paw
-FLOOR = 214  # the line under its paws
 
 
 def centre(tube):
@@ -57,65 +55,6 @@ def eye(draw, cx, cy, size=13, open_=1.0, look=0.0):
     draw.ellipse((px - size * 0.16, cy - h * 0.9, px + size * 0.16, cy + h * 0.9), fill=NIGHT)
 
 
-def rounded_line(draw, points, width):
-    draw.line(points, fill=CREAM, width=width, joint="curve")
-    for x, y in (points[0], points[-1]):
-        draw.ellipse((x - width / 2, y - width / 2, x + width / 2, y + width / 2), fill=CREAM)
-
-
-def head(draw, hx, hy, s, eye_open=True):
-    """A head in profile facing right, with its ears; the eye is a hole in the cream, or a line when shut."""
-    draw.ellipse((hx - 19 * s, hy - 16 * s, hx + 19 * s, hy + 16 * s), fill=CREAM)
-    draw.polygon([(hx - 16 * s, hy - 6 * s), (hx - 12 * s, hy - 31 * s), (hx - 1 * s, hy - 13 * s)], fill=CREAM)
-    draw.polygon([(hx + 3 * s, hy - 13 * s), (hx + 14 * s, hy - 30 * s), (hx + 17 * s, hy - 5 * s)], fill=CREAM)
-    if eye_open:
-        draw.ellipse((hx + 6 * s, hy - 4 * s, hx + 12 * s, hy + 2 * s), fill=NIGHT)
-    else:
-        draw.line((hx + 5 * s, hy, hx + 13 * s, hy - 1 * s), fill=NIGHT, width=max(2, round(2 * s)))
-
-
-def standing_cat(draw, x, base, step=0.0, scale=1.0, stretch=0.0, walking=True):
-    """A cat on its four legs facing right, x at its chest and base under its paws. step moves the legs and tail;
-    stretch (0 to 1) brings the chest down and the front legs forward, the way cats stretch."""
-    s = scale
-    width = max(4, round(9 * s))
-    swing = math.sin(step) * 10 * s if walking else 0.0
-    drop = stretch * 24 * s  # how far the chest comes down
-    reach = stretch * 26 * s  # how far the front paws go forward
-    hip = (x - 36 * s, base - 46 * s)
-    shoulder = (x + 10 * s, base - 46 * s + drop)
-    for leg, sign in ((x - 40 * s, 1), (x - 28 * s, -1)):  # back legs
-        rounded_line(draw, [(leg, base - 34 * s), (leg + sign * swing, base - 3 * s)], width)
-    for leg, sign in ((x + 6 * s, -1), (x + 18 * s, 1)):  # front legs
-        rounded_line(draw, [(leg, base - 34 * s + drop), (leg + sign * swing + reach, base - 3 * s)], width)
-    rounded_line(draw, [hip, shoulder], round(40 * s))  # the body, tilted when it stretches
-    draw.ellipse((x + 4 * s, base - 70 * s + drop, x + 30 * s, base - 40 * s + drop), fill=CREAM)  # chest and neck
-    head(draw, x + 32 * s + reach * 0.6, base - 72 * s + drop * 1.2, s, eye_open=stretch < 0.6)
-    sway = math.sin(step / 2) * 8 * s
-    rise = stretch * 10 * s  # the tail goes up as the back end does
-    rounded_line(draw, [(x - 50 * s, base - 50 * s), (x - 68 * s, base - 58 * s - rise), (x - 76 * s, base - 78 * s - rise),
-                        (x - 70 * s + sway, base - 96 * s - rise), (x - 58 * s + sway * 1.4, base - 102 * s - rise)], width)
-
-
-def sitting_cat(draw, x, base, lick=0.0, scale=1.0):
-    """A cat sitting facing right, its tail around its paws, a front paw raised to its mouth. lick (0 to 1) brings
-    the head down onto the paw, with the tongue out and the eye shut."""
-    s = scale
-    width = max(4, round(9 * s))
-    rounded_line(draw, [(x - 30 * s, base - 6 * s), (x + 6 * s, base - 2 * s), (x + 30 * s, base - 6 * s)], width)  # the tail, around
-    draw.ellipse((x - 38 * s, base - 52 * s, x + 14 * s, base), fill=CREAM)  # haunch
-    draw.ellipse((x - 26 * s, base - 86 * s, x + 20 * s, base - 22 * s), fill=CREAM)  # body
-    draw.ellipse((x - 4 * s, base - 96 * s, x + 24 * s, base - 50 * s), fill=CREAM)  # chest
-    rounded_line(draw, [(x + 14 * s, base - 40 * s), (x + 16 * s, base - 3 * s)], width)  # the leg it stands on
-    paw = (x + 30 * s, base - 82 * s + lick * 4 * s)
-    rounded_line(draw, [(x + 12 * s, base - 52 * s), (x + 30 * s, base - 64 * s), paw], width)  # the raised one
-    draw.ellipse((paw[0] - 7 * s, paw[1] - 6 * s, paw[0] + 7 * s, paw[1] + 6 * s), fill=CREAM)
-    hx, hy = x + 16 * s + lick * 6 * s, base - 106 * s + lick * 14 * s
-    head(draw, hx, hy, s, eye_open=lick < 0.4)
-    if lick > 0.6:  # the tongue, on the paw
-        draw.ellipse((hx + 14 * s, hy + 9 * s, hx + 22 * s, hy + 15 * s), fill=PINK)
-
-
 def boot():
     """In the dark, a big cat opens its eyes, one in each of the two middle tubes, looks around and blinks."""
     total = 8 * FPS
@@ -136,22 +75,39 @@ def boot():
     return frames
 
 
-def lick_at(phase):
-    """How far down the head is, along a loop of licks: down onto the paw and back up, twice, then a pause."""
-    u = phase % 1
-    if u < 0.75:
-        return 0.5 - 0.5 * math.cos(2 * math.pi * u / 0.375)
+# Where the eyes look along the screensaver: (moment of the loop, from -1 left to 1 right), eased between them.
+GAZE = [(0.0, 0.0), (0.08, 0.0), (0.16, -0.9), (0.3, -0.9), (0.4, 0.9), (0.52, 0.9), (0.6, 0.0), (0.72, 0.0),
+        (0.78, 0.5), (0.88, 0.5), (0.94, 0.0), (1.0, 0.0)]
+QUICK_BLINKS = (0.22, 0.47, 0.69)  # moments of a quick blink, of three frames
+SLOW_BLINK = (0.8, 0.92)  # the slow blink of a calm cat: the eyes close, stay shut a moment and open
+
+
+def gaze_at(t):
+    for (t0, a), (t1, b) in zip(GAZE, GAZE[1:]):
+        if t0 <= t <= t1:
+            u = (t - t0) / (t1 - t0) if t1 > t0 else 0.0
+            return a + (b - a) * (0.5 - 0.5 * math.cos(math.pi * u))
     return 0.0
 
 
 def screensaver():
-    """The cat sits in the third tube and licks its paw, over and over."""
-    total = 6 * FPS
+    """The eyes of the startup in the dark, open the whole time: they look from side to side, blink now and then,
+    and once a loop close slowly and open again, the way a calm cat does. It loops seamlessly."""
+    total = 20 * FPS
     frames = []
     for n in range(total):
+        t = n / total
+        open_ = 1.0
+        if any(0 <= n - round(blink * total) < 3 for blink in QUICK_BLINKS):
+            open_ = 0.0
+        start, end = SLOW_BLINK
+        if start <= t <= end:
+            u = (t - start) / (end - start)  # closes over the first third, stays shut, opens over the last third
+            open_ = min(1.0, max(0.0, abs(3 * u - 1.5) - 0.5))
         image = night()
         draw = ImageDraw.Draw(image)
-        sitting_cat(draw, centre(SEAT) - 6, FLOOR, lick_at(n / (2 * FPS)), 1.0)
+        for tube in (2, 3):
+            eye(draw, centre(tube), 112, 46, open_, gaze_at(t))
         frames.append(image)
     return frames
 
