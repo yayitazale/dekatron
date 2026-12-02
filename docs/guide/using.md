@@ -20,6 +20,10 @@ The site cannot send anything to the clock: this site is served over HTTPS and t
 
 A clock without Wi-Fi shows a code on its screens. Scan it with your phone, choose your network, and the clock joins it. If it loses the network it keeps the time from its own clock.
 
+## Lights
+
+The lights under the tubes follow the theme: in its **Theme** effect each one takes the main color of the digit on its tube, as bright as the screens. They can be changed by hand (color, brightness, other effects, off), and a new theme or the end of the screensaver brings the Theme effect back. The screensaver plays with them off; the startup and the end of a countdown have lights of their own.
+
 ## Buttons
 
 Any press while the screensaver is on only turns it off.

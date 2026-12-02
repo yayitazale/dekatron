@@ -40,7 +40,7 @@ All numbers are little endian. The store lives in a 1,152 KB (`0x120000`) region
 
 ### Faces
 
-The face of the theme: one entry of kind `1` with one frame and **ten JPEG images, one per digit 0 to 9**, of 135 × 240 pixels, **baseline** (not progressive), best at 4:2:0. The tubes show these digits; without a theme, the clock shows the face built into its firmware (Nixie).
+The face of the theme: one entry of kind `1` with one frame and **ten JPEG images, one per digit 0 to 9**, of 135 × 240 pixels, **baseline** (not progressive), best at 4:2:0. The tubes show these digits; without a theme, the clock shows the face built into its firmware (Nixie). The light under each tube takes the main color of its digit, the most common color that is not background, which the clock finds as it draws it.
 
 ### Clips
 

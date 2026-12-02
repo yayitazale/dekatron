@@ -10,6 +10,7 @@
 #include <freertos/task.h>
 
 #include <esp32/rom/tjpgd.h>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -76,6 +77,12 @@ static constexpr uint8_t TRANSITION_FADE = 1;
 static constexpr uint8_t LED_EVENT_NONE = 0;
 static constexpr uint8_t LED_EVENT_START = 1;
 static constexpr uint8_t LED_EVENT_END = 2;
+static constexpr uint8_t LED_EVENT_OFF = 3;    // the screensaver plays in the dark
+static constexpr uint8_t LED_EVENT_THEME = 4;  // back to the lights of the theme: the Theme effect
+static const char *const THEME_EFFECT = "Theme";
+static constexpr uint32_t LEDS_FIRST_RUN_KEY = 0x4F544C31;  // "OTL1": the Theme effect was set once
+static constexpr uint8_t DARK_LEVEL = 48;  // pixels darker than this in every channel are background
+static constexpr size_t HISTOGRAM_BINS = 512;
 
 // The data partition holds the store, see tools/make_clips.py.
 static constexpr esp_partition_subtype_t STORE_PARTITION_SUBTYPE = static_cast<esp_partition_subtype_t>(0x40);
@@ -200,9 +207,24 @@ void ElekstubeIps::loop() {
     this->settings_.apply_timezone();
   }
   if (this->store_.generation() != this->store_generation_) {
-    // A new theme came in, by upload or by download: its digits replace the ones on the tubes.
+    // A new theme came in, by upload or by download: its digits replace the ones on the tubes, and its lights the
+    // ones that were on. The theme read at start keeps the lights as they were left.
+    const bool new_theme = this->store_generation_ != 0;
     this->store_generation_ = this->store_.generation();
     this->refresh();
+    if (new_theme) {
+      this->led_event_.store(LED_EVENT_THEME);
+    }
+  }
+  if (!this->leds_first_run_checked_) {
+    this->leds_first_run_checked_ = true;
+    auto first_run = global_preferences->make_preference<uint8_t>(LEDS_FIRST_RUN_KEY);
+    uint8_t done = 0;
+    if (!first_run.load(&done) || done != 1) {
+      done = 1;
+      first_run.save(&done);
+      this->led_event_.store(LED_EVENT_THEME);
+    }
   }
   this->wifi_connected_.store(wifi::global_wifi_component->is_connected());
   this->wifi_configured_.store(wifi::global_wifi_component->has_sta());
@@ -277,6 +299,7 @@ bool ElekstubeIps::start_countdown(int duration_s) {
   AnimationRequest request;
   request.effect = Effect::COUNTDOWN;
   request.color = COUNTDOWN_COLOR;
+  request.control_leds = false;  // the lights follow its digits, as they do the time
   request.duration_ms = static_cast<uint32_t>(duration_s) * 1000;
   if (!this->submit_(request)) {
     return false;
@@ -358,14 +381,39 @@ std::string ElekstubeIps::animation_state() const {
          std::to_string(this->active_duration_s_.load()) + " s";
 }
 
+// The lights of the theme: each tube's light in the main color of its digit. A new theme and the end of the
+// screensaver bring them back, whatever was chosen by hand before.
+void ElekstubeIps::apply_theme_leds_() {
+  if (this->leds_ == nullptr) {
+    return;
+  }
+  this->leds_saved_ = false;
+  auto call = this->leds_->make_call();
+  call.set_state(true);
+  call.set_brightness(1.0f);
+  call.set_effect(THEME_EFFECT);
+  call.perform();
+}
+
 void ElekstubeIps::apply_led_event_() {
   const uint8_t event = this->led_event_.exchange(LED_EVENT_NONE);
   if (event == LED_EVENT_NONE || this->leds_ == nullptr) {
     return;
   }
+  if (event == LED_EVENT_THEME) {
+    this->apply_theme_leds_();
+    return;
+  }
   auto call = this->leds_->make_call();
   call.set_save(false);
   call.set_transition_length(0);
+  if (event == LED_EVENT_OFF) {
+    // In the dark for the screensaver, without forgetting what the lights were: it ends with those of the theme.
+    this->leds_saved_ = false;
+    call.set_state(false);
+    call.perform();
+    return;
+  }
   if (event == LED_EVENT_END) {
     if (!this->leds_saved_) {
       return;
@@ -424,6 +472,8 @@ bool ElekstubeIps::init_bus_() {
     ESP_LOGE(TAG, "Could not allocate the JPEG pool");
     return false;
   }
+  this->histogram_ = static_cast<uint16_t *>(
+      heap_caps_malloc(HISTOGRAM_BINS * sizeof(uint16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
   this->sweep_lines_ = static_cast<uint16_t *>(
       heap_caps_malloc(TUBE_COUNT * WIDTH * sizeof(uint16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
   if (this->sweep_lines_ == nullptr) {
@@ -601,6 +651,7 @@ struct JpegSession {
   size_t position;
   uint16_t *strip;
   uint16_t dim;
+  uint16_t *histogram;  // counts the colors of the picture when it is not null
 };
 
 unsigned int ElekstubeIps::jpeg_input_(void *decoder, uint8_t *buffer, unsigned int bytes) {
@@ -623,6 +674,10 @@ unsigned int ElekstubeIps::jpeg_output_(void *decoder, void *bitmap, void *rect_
   for (uint16_t y = rect->top; y <= rect->bottom; y++) {
     uint16_t *target = session->strip + (y - rect->top) * WIDTH + rect->left;
     for (uint16_t x = rect->left; x <= rect->right; x++) {
+      if (session->histogram != nullptr &&
+          (source[0] >= DARK_LEVEL || source[1] >= DARK_LEVEL || source[2] >= DARK_LEVEL)) {
+        session->histogram[((source[0] >> 5) << 6) | ((source[1] >> 5) << 3) | (source[2] >> 5)]++;
+      }
       const uint8_t r = (source[0] * dim) >> 8;
       const uint8_t g = (source[1] * dim) >> 8;
       const uint8_t b = (source[2] * dim) >> 8;
@@ -641,9 +696,10 @@ uint16_t ElekstubeIps::current_dim_() const {
   return static_cast<uint16_t>(256.0f * powf(this->applied_brightness_ / 100.0f, 1.0f / DISPLAY_GAMMA));
 }
 
-void ElekstubeIps::draw_jpeg_(uint8_t tube_mask, const uint8_t *jpeg, size_t size, uint8_t level_percent) {
+void ElekstubeIps::draw_jpeg_(uint8_t tube_mask, const uint8_t *jpeg, size_t size, uint8_t level_percent,
+                              uint16_t *histogram) {
   const uint16_t dim = this->current_dim_() * level_percent / 100;
-  JpegSession session{this, jpeg, size, 0, this->strip_, dim};
+  JpegSession session{this, jpeg, size, 0, this->strip_, dim, histogram};
   JDEC decoder{};
   using InputFunc = UINT (*)(JDEC *, BYTE *, UINT);
   using OutputFunc = UINT (*)(JDEC *, void *, JRECT *);
@@ -715,6 +771,7 @@ void ElekstubeIps::apply_brightness_(uint8_t brightness) {
     this->broadcast_command_(CMD_DISPON);
     this->redraw_.store(true);
   }
+  this->shown_brightness_.store(brightness);
   if (brightness != this->applied_brightness_) {
     this->applied_brightness_ = brightness;
     this->redraw_.store(true);
@@ -740,9 +797,52 @@ void ElekstubeIps::draw_digit_(uint8_t tube, uint8_t digit, bool fade) {
       this->draw_jpeg_(mask, image.data, image.size, FADE_LEVELS[1]);
       this->draw_jpeg_(mask, image.data, image.size, FADE_LEVELS[0]);
     }
-    this->draw_jpeg_(mask, image.data, image.size);
+    if (this->store_.generation() != this->digit_colors_generation_) {
+      this->digit_colors_generation_ = this->store_.generation();
+      this->digit_colors_known_ = 0;
+    }
+    if ((this->digit_colors_known_ & (1 << digit)) == 0 && this->histogram_ != nullptr) {
+      // The color of a digit is counted the first time it is drawn, while it is drawn.
+      memset(this->histogram_, 0, HISTOGRAM_BINS * sizeof(uint16_t));
+      this->draw_jpeg_(mask, image.data, image.size, 100, this->histogram_);
+      this->measure_digit_(digit, image);
+    } else {
+      this->draw_jpeg_(mask, image.data, image.size);
+    }
   }
+  this->tube_colors_[tube].store(digit == DIGIT_BLANK ? 0 : this->digit_colors_[digit]);
   this->shown_digits_[tube] = digit;
+}
+
+// The main color of a digit is the most common of its colors that are not background, made as bright as it can be
+// for the light, which looks best that way.
+void ElekstubeIps::measure_digit_(uint8_t digit, const FaceImage &image) {
+  size_t best = 0;
+  for (size_t bin = 1; bin < HISTOGRAM_BINS; bin++) {
+    if (this->histogram_[bin] > this->histogram_[best]) {
+      best = bin;
+    }
+  }
+  uint32_t color = 0;
+  if (this->histogram_[best] > 0) {
+    uint32_t r = ((best >> 6) & 7) * 32 + 16, g = ((best >> 3) & 7) * 32 + 16, b = (best & 7) * 32 + 16;
+    const uint32_t top = std::max(r, std::max(g, b));
+    r = r * 255 / top;
+    g = g * 255 / top;
+    b = b * 255 / top;
+    color = (r << 16) | (g << 8) | b;
+  }
+  this->digit_colors_[digit] = color;
+  this->digit_colors_known_ |= 1 << digit;
+}
+
+Color ElekstubeIps::theme_led_color(uint8_t tube) const {
+  if (tube >= TUBE_COUNT) {
+    return Color::BLACK;
+  }
+  const uint32_t color = this->tube_colors_[tube].load();
+  const uint32_t level = this->shown_brightness_.load();  // 0 to 100, what the screens show now
+  return Color(((color >> 16) & 0xFF) * level / 100, ((color >> 8) & 0xFF) * level / 100, (color & 0xFF) * level / 100);
 }
 
 void ElekstubeIps::draw_effect_(uint8_t tube_mask, uint8_t tube, uint32_t elapsed_ms) {
@@ -905,7 +1005,7 @@ bool ElekstubeIps::draw_scene_frame_(const ClipInfo &info) {
   if (took_us > this->scene_slowest_us_) {
     this->scene_slowest_us_ = took_us;
   }
-  if (info.leds) {
+  if (info.leds && !request.screensaver) {  // the screensaver plays in the dark
     const uint8_t *track;
     uint32_t track_size;
     this->store_.table_entry(request.clip_index, 1 + info.frames + info.scene_blobs, &track, &track_size);
@@ -1048,8 +1148,7 @@ void ElekstubeIps::update_animation_(int64_t now_ms) {
     this->led_track_active_.store(false);
     this->active_priority_.store(0);
     this->active_effect_.store(static_cast<uint8_t>(Effect::NONE));
-    this->screensaver_playing_.store(false);
-    this->led_event_.store(LED_EVENT_END);
+    this->led_event_.store(this->screensaver_playing_.exchange(false) ? LED_EVENT_THEME : LED_EVENT_END);
     this->redraw_.store(true);
     ESP_LOGI(TAG, "Animation finished");
   }
@@ -1061,7 +1160,7 @@ void ElekstubeIps::begin_animation_(int64_t now_ms) {
   this->animation_start_ms_ = now_ms;
   this->active_priority_.store(request.priority);
   this->active_effect_.store(static_cast<uint8_t>(request.effect));
-  this->screensaver_playing_.store(request.screensaver);
+  const bool after_screensaver = this->screensaver_playing_.exchange(request.screensaver) && !request.screensaver;
   this->active_duration_s_.store(request.duration_ms / 1000);
   this->active_elapsed_s_.store(0);
   this->animation_start_ms32_.store(static_cast<uint32_t>(now_ms));
@@ -1074,19 +1173,26 @@ void ElekstubeIps::begin_animation_(int64_t now_ms) {
   this->led_track_active_.store(false);
   this->led_color_.store((request.color.r << 16) | (request.color.g << 8) | request.color.b);
   // Replacing an animation that changed the LEDs with one that does not must still give them back.
-  this->led_event_.store(request.control_leds ? LED_EVENT_START : LED_EVENT_END);
+  this->led_event_.store(request.screensaver    ? LED_EVENT_OFF
+                         : request.control_leds ? LED_EVENT_START
+                         : after_screensaver    ? LED_EVENT_THEME
+                                                : LED_EVENT_END);
   ESP_LOGI(TAG, "Animation started: %s", effect_name(request.effect));
 }
 
 // A duration of 0 plays the clip once. Returns false if the clip is not in the library.
-bool ElekstubeIps::start_clip_(const char *name, uint32_t duration_ms, int64_t now_ms) {
+bool ElekstubeIps::start_clip_(const char *name, uint32_t duration_ms, int64_t now_ms, bool screensaver) {
   AnimationRequest request;
   request.effect = Effect::CLIP;
   if (!this->store_.find(name, EntryKind::CLIP, &request.clip_index)) {
     return false;
   }
   const ClipInfo info = this->store_.info(request.clip_index);
-  request.control_leds = info.leds;
+  request.control_leds = info.leds && !screensaver;
+  request.screensaver = screensaver;
+  if (screensaver) {
+    request.priority = LOWEST_PRIORITY;
+  }
   request.color = {0, 0, 0};
   request.duration_ms = duration_ms != 0 ? duration_ms : info.frames * 1000 / info.fps;
   this->active_request_ = request;
@@ -1108,14 +1214,9 @@ void ElekstubeIps::update_screensaver_(int64_t now_ms) {
       !this->store_.ready()) {
     return;
   }
-  if (!this->start_clip_(CLIP_SCREENSAVER, MAX_DURATION_MS, now_ms)) {
+  if (!this->start_clip_(CLIP_SCREENSAVER, MAX_DURATION_MS, now_ms, true)) {
     this->screensaver_on_.store(false);
-    return;
   }
-  this->active_request_.screensaver = true;
-  this->active_request_.priority = LOWEST_PRIORITY;
-  this->active_priority_.store(LOWEST_PRIORITY);
-  this->screensaver_playing_.store(true);
 }
 
 void ElekstubeIps::enter_startup_stage_(StartupStage stage, int64_t now_ms) {

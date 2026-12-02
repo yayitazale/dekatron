@@ -8,6 +8,8 @@ It is in English, light or dark following your device, and made for a phone firs
 - **Files:** upload a theme or a firmware, see the theme of the clock, and keep a copy of it.
 - **Settings:** timezone, a password, the firmware and its updates, and a few details of the clock.
 
+The card of the lights offers the effects of the clock, among them **Theme**, the lights of the theme. They can be changed by hand (color, brightness, other effects, off), and a new theme or the end of the screensaver brings the Theme effect back. The screensaver plays with them off; the startup and the end of a countdown have lights of their own.
+
 ## Files
 
 The page takes `.bin` files of two kinds, as described in [format.md](format.md), and tells which one a file is by what is inside it, not by its name:
