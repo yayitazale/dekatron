@@ -5,6 +5,7 @@ external_components:
 dekatron_api:
   tubes_id: tubes
   displays_id: displays
+  screensaver_id: screensaver
   brightness_id: display_brightness
   night_id: night_mode
   night_brightness_id: night_brightness

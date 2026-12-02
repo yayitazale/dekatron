@@ -50,14 +50,15 @@ elekstube_ips:
   time_id: rtc
   leds_id: leds
 
-# What the physical buttons do. Any press first skips the animations after starting.
+# What the physical buttons do. Any press first skips the animations after starting, and while the screensaver
+# is on, a press only turns it off.
 script:
   # Left and right lower and raise the brightness in use: the night one at night, the usual one otherwise.
   - id: press_left
     then:
       - if:
           condition:
-            lambda: return !id(tubes).skip_startup();
+            lambda: return !id(tubes).skip_startup() && !id(tubes).dismiss_screensaver();
           then:
             - if:
                 condition:
@@ -74,7 +75,7 @@ script:
     then:
       - if:
           condition:
-            lambda: return !id(tubes).skip_startup();
+            lambda: return !id(tubes).skip_startup() && !id(tubes).dismiss_screensaver();
           then:
             - if:
                 condition:
@@ -91,14 +92,14 @@ script:
     then:
       - if:
           condition:
-            lambda: return !id(tubes).skip_startup();
+            lambda: return !id(tubes).skip_startup() && !id(tubes).dismiss_screensaver();
           then:
             - lambda: id(tubes).toggle_countdown(id(countdown_minutes).state * 60);
   - id: press_power
     then:
       - if:
           condition:
-            lambda: return !id(tubes).skip_startup();
+            lambda: return !id(tubes).skip_startup() && !id(tubes).dismiss_screensaver();
           then:
             - switch.toggle: displays
   # Holding Mode for 10 seconds forgets the settings. Releasing it earlier cancels, but once the
@@ -122,6 +123,16 @@ script:
           App.safe_reboot();
 
 switch:
+  # The screensaver of the theme, over the time until it is turned off. A countdown or a button turns it off.
+  - platform: template
+    name: Screensaver
+    id: screensaver
+    icon: mdi:animation-play
+    lambda: return id(tubes).screensaver_on();
+    turn_on_action:
+      - lambda: id(tubes).set_screensaver(true);
+    turn_off_action:
+      - lambda: id(tubes).set_screensaver(false);
   - platform: template
     name: Displays
     id: displays

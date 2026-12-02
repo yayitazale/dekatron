@@ -48,6 +48,7 @@ struct AnimationRequest {
   Rgb color{0, 0, 0};
   bool control_leds{true};
   uint8_t clip_index{0};
+  bool screensaver{false};  // the screensaver of the theme, which plays until it is turned off
 };
 
 const char *effect_name(Effect effect);

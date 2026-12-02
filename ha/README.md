@@ -14,11 +14,47 @@ If you use the **ESPHome dashboard** (the ESPHome Device Builder app), it also f
 
 | Kind | Entities |
 |---|---|
-| Controls | Displays, 24-Hour Format, Leading Zero, Night Mode, Display Brightness, Night Brightness, Night Start, Night End, Digit Transition, Display Mode, Countdown Minutes |
+| Controls | Screensaver, Displays, 24-Hour Format, Leading Zero, Night Mode, Display Brightness, Night Brightness, Night Start, Night End, Digit Transition, Display Mode, Countdown Minutes |
 | Readings | Animation State, Store, Frames Per Second, buttons on the clock (Left, Mode, Right, Power) |
 | Diagnostics | Dekatron Version, Free RAM, Largest RAM Block, Wi-Fi Signal, Uptime, RTC Time at Boot |
 
 The digits and the animations come with the theme, which is uploaded from the page of the clock.
+
+## The screensaver
+
+The Screensaver switch plays the screensaver of the theme over the time, until it is turned off, a button of the clock is pressed or a countdown starts. Its state follows the clock, so an automation sees when someone turned it off by hand. For example, on at night and when nobody is home:
+
+```yaml
+automation:
+  - alias: Clock screensaver at night
+    triggers:
+      - trigger: time
+        at: "23:30:00"
+        id: "on"
+      - trigger: time
+        at: "07:30:00"
+        id: "off"
+    actions:
+      - action: "switch.turn_{{ trigger.id }}"
+        target:
+          entity_id: switch.elekstube_ips_screensaver
+  - alias: Clock screensaver when nobody is home
+    triggers:
+      - trigger: state
+        entity_id: zone.home
+        to: "0"
+        id: "on"
+      - trigger: state
+        entity_id: zone.home
+        from: "0"
+        id: "off"
+    actions:
+      - action: "switch.turn_{{ trigger.id }}"
+        target:
+          entity_id: switch.elekstube_ips_screensaver
+```
+
+Use the entity of your clock in place of `switch.elekstube_ips_screensaver`.
 
 ## The package
 

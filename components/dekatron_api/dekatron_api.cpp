@@ -541,6 +541,10 @@ void DekatronApi::append_controls_(std::string &json) {
     key("displays");
     json += json_bool(this->displays_->state);
   }
+  if (this->screensaver_ != nullptr) {
+    key("screensaver");
+    json += json_bool(this->screensaver_->state);
+  }
   if (this->brightness_ != nullptr) {
     key("brightness");
     append_number(json, lroundf(this->brightness_->state));
@@ -612,7 +616,7 @@ namespace {
 // A change that the page asked for, kept until the main loop can apply it: the entities of ESPHome
 // belong to that loop, and this runs on the thread of the web server.
 struct ControlChange {
-  std::optional<bool> displays, night_on, hour24, leading_zero, leds_on;
+  std::optional<bool> displays, screensaver, night_on, hour24, leading_zero, leds_on;
   std::optional<int> brightness, night_start, night_end, night_brightness, leds_brightness;
   std::optional<std::string> transition, leds_effect;
   std::optional<elekstube_ips::Rgb> leds_color;
@@ -641,6 +645,7 @@ void DekatronApi::change_controls_(AsyncWebServerRequest *request) {
   };
   const bool valid = json::parse_json(this->body_, [&](JsonObject root) {
     flag(root["displays"], "displays", &change->displays);
+    flag(root["screensaver"], "screensaver", &change->screensaver);
     number(root["brightness"], 10, 100, "brightness", &change->brightness);
     flag(root["hour24"], "hour24", &change->hour24);
     flag(root["leading_zero"], "leading_zero", &change->leading_zero);
@@ -712,6 +717,7 @@ void DekatronApi::change_controls_(AsyncWebServerRequest *request) {
       }
     };
     set_switch(this->displays_, change->displays);
+    set_switch(this->screensaver_, change->screensaver);
     set_number(this->brightness_, change->brightness);
     set_switch(this->night_, change->night_on);
     set_number(this->night_start_, change->night_start);

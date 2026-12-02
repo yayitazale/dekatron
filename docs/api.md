@@ -44,12 +44,13 @@ Settings are kept across restarts.
 `GET /api/state` has a `controls` object, and `POST /api/controls` changes any part of it with the same shape. What the profile does not have is left out. A call that changes nothing valid answers 422 and changes nothing.
 
 ```json
-{"displays": true, "brightness": 100,
+{"displays": true, "screensaver": false, "brightness": 100,
  "night": {"on": false, "start": 23, "end": 7, "brightness": 20},
  "hour24": true, "leading_zero": true, "transition": "Off",
  "leds": {"on": false, "color": "#ff0000", "brightness": 50, "effect": "None", "effects": ["None", "Pulse", "Rainbow"]}}
 ```
 
+- `screensaver`: plays the screensaver of the theme over the time until it is turned off, a button is pressed or a countdown starts. It stays `false` on a clock with no theme.
 - `brightness`: 10 to 100. `night.brightness`: 0 to 100. `night.start` and `night.end`: hours, 0 to 23.
 - `transition`: `Off` or `Fade`.
 - `leds.color`: `#rrggbb`. `leds.brightness`: 1 to 100. `leds.effect`: one of `leds.effects`.

@@ -391,7 +391,7 @@
   // ---- clock -----------------------------------------------------------------------------------
 
   // The theme as the tubes show it: the digits of its face, with the time of now.
-  function cardTheme() {
+  function cardTheme(controls) {
     const preview = app.previews.get("face");
     const theme = storeTheme();
     const info = theme ? Store.themeInfo(theme) : {};
@@ -403,7 +403,10 @@
     return card(["Theme", h("a", { href: "#files" }, "Change")],
       h("div", { class: "big" }, app.state.store.theme || "Nixie"),
       byLine(info) ? h("div", { class: "muted" }, byLine(info)) : "",
-      h("div", { style: "margin-top:12px" }, tubes));
+      h("div", { style: "margin-top:12px" }, tubes),
+      controls.screensaver === undefined ? "" : h("div", { class: "row between", style: "margin-top:12px" },
+        h("span", {}, "Screensaver"), toggle(controls.screensaver, "Screensaver", (value) => control({ screensaver: value }))),
+      controls.screensaver === undefined ? "" : h("p", { class: "muted" }, "The animation of the theme, over and over until you turn it off, press a button on the clock or start a countdown. Home Assistant can turn it on too."));
   }
 
   const go = (view) => { location.hash = view; };
@@ -416,7 +419,7 @@
     const controls = state.controls || {};
 
     return h("div", {},
-      cardTheme(),
+      cardTheme(controls),
       cardDisplays(controls),
       cardLights(controls),
       cardDisplay(controls),

@@ -59,7 +59,15 @@ class ElekstubeIps : public Component {
   // Starts a countdown, or cancels the one that is running.
   void toggle_countdown(int duration_s);
   // Starts a countdown of 1 s to an hour. Returns false when that is not valid or something more urgent plays.
+  // It turns the screensaver off.
   bool start_countdown(int duration_s);
+  // The screensaver plays the screensaver of the theme over and over, over the time, until it is turned off.
+  // It cannot be turned on without a theme. Anything more urgent plays over it and it comes back after.
+  bool set_screensaver(bool on);
+  bool screensaver_on() const { return this->screensaver_on_.load(); }
+  // Turns the screensaver off if it is on, for a button press that should only wake the clock. Returns
+  // whether it was on.
+  bool dismiss_screensaver() { return this->screensaver_on_.exchange(false); }
   // A white pulse on every tube, over any other animation, to confirm something that is about to happen.
   void flash_displays();
   // Returns true if a button press was used to skip the startup, and has no other meaning then.
@@ -109,6 +117,7 @@ class ElekstubeIps : public Component {
   void update_animation_(int64_t now_ms);
   void begin_animation_(int64_t now_ms);
   bool start_clip_(const char *name, uint32_t duration_ms, int64_t now_ms);
+  void update_screensaver_(int64_t now_ms);
   void enter_startup_stage_(StartupStage stage, int64_t now_ms);
   void update_startup_(int64_t now_ms, bool time_valid);
   void draw_setup_screen_();
@@ -155,6 +164,7 @@ class ElekstubeIps : public Component {
   std::atomic<bool> stop_requested_{false};
   std::atomic<bool> skip_startup_requested_{false};
   std::atomic<bool> boot_animation_{true};
+  std::atomic<bool> screensaver_on_{false};
   bool timezone_applied_{false};
   std::atomic<bool> wifi_connected_{false};
   std::atomic<bool> wifi_configured_{false};
@@ -170,6 +180,7 @@ class ElekstubeIps : public Component {
   // Written by the drawing task and read by the main loop.
   std::atomic<uint8_t> active_priority_{0};  // 0 when no animation is running
   std::atomic<uint8_t> active_effect_{0};
+  std::atomic<bool> screensaver_playing_{false};
   std::atomic<uint32_t> active_elapsed_s_{0};
   std::atomic<uint32_t> active_duration_s_{0};
   std::atomic<uint8_t> led_event_{0};

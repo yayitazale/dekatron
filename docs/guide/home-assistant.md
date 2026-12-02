@@ -1,10 +1,14 @@
 # Home Assistant
 
-With the `full` profile the clock speaks the native API of ESPHome, so Home Assistant finds it by itself: **Settings > Devices & services** shows it as discovered, and adding it brings its controls (displays, brightness, night mode, countdown), its readings and its diagnostics, including the version of Dekatron it runs.
+With the `full` profile the clock speaks the native API of ESPHome, so Home Assistant finds it by itself: **Settings > Devices & services** shows it as discovered, and adding it brings its controls (screensaver, displays, brightness, night mode, countdown), its readings and its diagnostics, including the version of Dekatron it runs.
 
 ## Adopt it in the ESPHome dashboard (optional)
 
 The ESPHome dashboard (the ESPHome Device Builder app) also finds the clock and offers to **Adopt** it. That writes a small configuration that builds the same `full` firmware from this project on GitHub, so you can add your own changes on top and update the clock from the dashboard. You do not need it to use the clock from Home Assistant.
+
+## The screensaver
+
+The **Screensaver** switch plays the screensaver of the theme over the time until it is turned off, a button of the clock is pressed or a countdown starts. Turn it on from an automation, at night or when nobody is home; [ha/README.md](https://github.com/yayitazale/dekatron/blob/main/ha/README.md) has both examples.
 
 ## Update notices
 

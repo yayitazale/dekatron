@@ -4,7 +4,7 @@
 
 Open the address of the clock in a browser, on a phone or a computer on the same network. The page lives in the clock itself and has three tabs.
 
-- **Clock:** the theme and its digits, displays (on and brightness), lights (color, brightness, effect), the display (12 or 24 hours, digit change, night mode) and a countdown.
+- **Clock:** the theme, its digits and its screensaver, displays (on and brightness), lights (color, brightness, effect), the display (12 or 24 hours, digit change, night mode) and a countdown.
 - **Files:** upload a theme or a firmware, see the theme of the clock, and keep a copy of it.
 - **Settings:** timezone, password, and the firmware with its updates.
 
@@ -21,6 +21,8 @@ The site cannot send anything to the clock: this site is served over HTTPS and t
 A clock without Wi-Fi shows a code on its screens. Scan it with your phone, choose your network, and the clock joins it. If it loses the network it keeps the time from its own clock.
 
 ## Buttons
+
+Any press while the screensaver is on only turns it off.
 
 | Button | What it does |
 | --- | --- |

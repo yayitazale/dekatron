@@ -62,6 +62,7 @@ static constexpr uint32_t COUNTDOWN_FINAL_SECONDS = 10;
 // The animations of a theme, played at these moments.
 static const char *const CLIP_BOOT = "boot";
 static const char *const CLIP_COUNTDOWN_END = "countdown_end";
+static const char *const CLIP_SCREENSAVER = "screensaver";
 static constexpr Rgb CONNECTING_COLOR = {0, 200, 255};  // the sweep that shows while the clock looks for the Wi-Fi
 static constexpr Rgb COUNTDOWN_COLOR = {255, 110, 20};
 static constexpr uint32_t FLASH_MS = 1600;  // one period of the pulse: dark, white, dark
@@ -272,7 +273,23 @@ bool ElekstubeIps::start_countdown(int duration_s) {
   request.effect = Effect::COUNTDOWN;
   request.color = COUNTDOWN_COLOR;
   request.duration_ms = static_cast<uint32_t>(duration_s) * 1000;
-  return this->submit_(request);
+  if (!this->submit_(request)) {
+    return false;
+  }
+  this->screensaver_on_.store(false);
+  return true;
+}
+
+bool ElekstubeIps::set_screensaver(bool on) {
+  uint8_t entry;
+  if (on && !this->store_.find(CLIP_SCREENSAVER, EntryKind::CLIP, &entry)) {
+    ESP_LOGW(TAG, "Screensaver not started: the theme has none");
+    on = false;
+  }
+  if (this->screensaver_on_.exchange(on) != on) {
+    ESP_LOGI(TAG, "Screensaver %s", on ? "on" : "off");
+  }
+  return on;
 }
 
 void ElekstubeIps::flash_displays() {
@@ -322,6 +339,9 @@ std::string ElekstubeIps::animation_state() const {
   const auto effect = static_cast<Effect>(this->active_effect_.load());
   if (effect == Effect::NONE) {
     return this->mode_.load() == MODE_CLOCK ? "clock" : "test";
+  }
+  if (this->screensaver_playing_.load()) {
+    return "screensaver";
   }
   return std::string(effect_name(effect)) + " " + std::to_string(this->active_elapsed_s_.load()) + "/" +
          std::to_string(this->active_duration_s_.load()) + " s";
@@ -816,15 +836,21 @@ bool ElekstubeIps::draw_clip_frame_() {
 bool ElekstubeIps::draw_scene_frame_(const ClipInfo &info) {
   const AnimationRequest &request = this->active_request_;
   const uint64_t elapsed_ms = esp_timer_get_time() / 1000 - this->animation_start_ms_;
-  if (this->scene_frames_drawn_ > elapsed_ms * info.fps / 1000) {
+  const uint64_t due = elapsed_ms * info.fps / 1000;
+  if (this->scene_frames_drawn_ > due) {
     vTaskDelay(1);
     return false;
+  }
+  // More than a loop behind, as after the screens were off for a while under the screensaver, it starts again
+  // from the beginning of the loop it should be in, instead of racing through all it missed.
+  if (due > this->scene_frames_drawn_ + info.frames) {
+    this->scene_frames_drawn_ = static_cast<uint32_t>(due - due % info.frames);
   }
   const int64_t started_us = esp_timer_get_time();
   const uint32_t frame = this->scene_frames_drawn_ % info.frames;
   if (frame == 0) {
     if (this->scene_frames_drawn_ > 0) {
-      ESP_LOGI(TAG, "Scene loop: %u frames in %u ms, slowest frame %u us", static_cast<unsigned>(info.frames),
+      ESP_LOGD(TAG, "Scene loop: %u frames in %u ms, slowest frame %u us", static_cast<unsigned>(info.frames),
                static_cast<unsigned>(elapsed_ms), static_cast<unsigned>(this->scene_slowest_us_));
     }
     this->draw_blank_(request.tube_mask);
@@ -1006,6 +1032,7 @@ void ElekstubeIps::update_animation_(int64_t now_ms) {
     this->led_track_active_.store(false);
     this->active_priority_.store(0);
     this->active_effect_.store(static_cast<uint8_t>(Effect::NONE));
+    this->screensaver_playing_.store(false);
     this->led_event_.store(LED_EVENT_END);
     this->redraw_.store(true);
     ESP_LOGI(TAG, "Animation finished");
@@ -1018,6 +1045,7 @@ void ElekstubeIps::begin_animation_(int64_t now_ms) {
   this->animation_start_ms_ = now_ms;
   this->active_priority_.store(request.priority);
   this->active_effect_.store(static_cast<uint8_t>(request.effect));
+  this->screensaver_playing_.store(request.screensaver);
   this->active_duration_s_.store(request.duration_ms / 1000);
   this->active_elapsed_s_.store(0);
   this->animation_start_ms32_.store(static_cast<uint32_t>(now_ms));
@@ -1047,6 +1075,30 @@ bool ElekstubeIps::start_clip_(const char *name, uint32_t duration_ms, int64_t n
   this->active_request_ = request;
   this->begin_animation_(now_ms);
   return true;
+}
+
+// Runs on the drawing task: starts the screensaver when it is on and nothing else plays, and ends it when it
+// is turned off. It plays for an hour at a time, and starts again while it stays on.
+void ElekstubeIps::update_screensaver_(int64_t now_ms) {
+  const bool wanted = this->screensaver_on_.load();
+  if (this->animation_active_) {
+    if (this->active_request_.screensaver && !wanted) {
+      this->stop_requested_.store(true);
+    }
+    return;
+  }
+  if (!wanted || this->startup_stage_.load() != StartupStage::DONE || this->mode_.load() != MODE_CLOCK ||
+      !this->store_.ready()) {
+    return;
+  }
+  if (!this->start_clip_(CLIP_SCREENSAVER, MAX_DURATION_MS, now_ms)) {
+    this->screensaver_on_.store(false);
+    return;
+  }
+  this->active_request_.screensaver = true;
+  this->active_request_.priority = LOWEST_PRIORITY;
+  this->active_priority_.store(LOWEST_PRIORITY);
+  this->screensaver_playing_.store(true);
 }
 
 void ElekstubeIps::enter_startup_stage_(StartupStage stage, int64_t now_ms) {
@@ -1256,6 +1308,7 @@ void ElekstubeIps::task_loop_() {
     const int64_t now_ms = esp_timer_get_time() / 1000;
     this->update_animation_(now_ms);
     this->update_startup_(now_ms, now.is_valid());
+    this->update_screensaver_(now_ms);
     this->apply_brightness_(this->target_brightness_(now));
     if (!this->panels_powered_) {
       vTaskDelay(CLOCK_POLL);
