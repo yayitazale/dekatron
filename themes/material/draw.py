@@ -16,6 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 FPS = 15
+SAVER_FPS = 6  # slow shapes need no more, and the file stays small
 WIDTH, HEIGHT = 135, 240  # one tube
 PITCH = WIDTH + 112
 STRIP = 5 * PITCH + WIDTH  # 1370
@@ -57,19 +58,6 @@ def spring(t):
     return 1 - math.exp(-6 * t) * math.cos(9 * t)
 
 
-def morph(phase):
-    """The shape of the loading indicator at a phase: it goes through SHAPES[:4] and back to the first."""
-    sequence = SHAPES[:4]
-    index = int(phase * len(sequence)) % len(sequence)
-    u = phase * len(sequence) % 1
-    u = u * u * (3 - 2 * u)
-    (k0, d0), (k1, d1) = sequence[index], sequence[(index + 1) % len(sequence)]
-    # Lobes cannot be half, so the depth goes down to round and up again into the next shape.
-    if u < 0.5:
-        return k0, d0 * (1 - 2 * u)
-    return k1, d1 * (2 * u - 1)
-
-
 def pill(draw, tube, color, scale=1.0):
     """The container of the face on a tube, grown from its middle."""
     cx, cy = centre(tube), HEIGHT / 2
@@ -102,20 +90,39 @@ def boot():
 
 
 def screensaver():
-    """The loading indicator: one shape that morphs and turns in a circle, on the six tubes at once."""
+    """A big shape on each tube turns slowly. One tube after another, each becomes the next shape while the color of
+    the tube beside it spreads from its middle, like a ripple. After six changes the colors are back where they
+    started, and the shapes with them."""
+    seconds, changes, lag = 18, 6, 0.05  # lag: how much later each tube changes, in changes
+    move = 0.4  # the part of a change that moves; the rest of it the shape only turns
+    total = seconds * SAVER_FPS
     frames = []
-    total = 4 * FPS  # one turn of the loop, which comes back to where it started
     for n in range(total):
-        phase = n / total
         image = Image.new("RGB", (STRIP, HEIGHT), SURFACE)
         draw = ImageDraw.Draw(image)
-        lobes, depth = morph(phase)
         for tube in range(6):
+            place = (n / total * changes - lag * tube) % changes
+            step = int(place)
+            u = min(1.0, (place - step) / move)
+            u = u * u * (3 - 2 * u)
+            # Lobes cannot be half, so the shape goes round and then into the next one.
+            lobes, depth = SHAPES[(tube + step) % 6] if u < 0.5 else SHAPES[(tube + step + 1) % 6]
+            depth *= abs(1 - 2 * u)
+            old, new = CONTAINERS[(tube + 6 - step) % 6], CONTAINERS[(tube + 5 - step) % 6]
             cx, cy = centre(tube), HEIGHT / 2
-            draw.ellipse((cx - 50, cy - 50, cx + 50, cy + 50), fill=PRIMARY_CONTAINER)
-            draw.polygon(outline(cx, cy, 31, lobes, depth, turn=2 * math.pi * phase), fill=PRIMARY)
+            path = outline(cx, cy, 54, lobes, depth, turn=2 * math.pi * n / total)  # a whole turn per loop
+            draw.polygon(path, fill=old)
+            if u > 0:
+                # The ripple of the new color, never past the edge of the shape.
+                reach = 70 * u
+                ripple = []
+                for x, y in path:
+                    r = math.hypot(x - cx, y - cy)
+                    k = min(1.0, reach / r)
+                    ripple.append((cx + (x - cx) * k, cy + (y - cy) * k))
+                draw.polygon(ripple, fill=new)
         frames.append(image)
-    return frames
+    return SAVER_FPS, frames
 
 
 def countdown_end():

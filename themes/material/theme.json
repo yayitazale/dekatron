@@ -2,7 +2,7 @@
   "name": "Material",
   "author": "Dekatron",
   "license": "CC-BY-SA-4.0",
-  "description": "Soft shapes that morph and bounce in pastel tones: a loading shape that turns on every tube, a badge with a check, and shapes that burst",
+  "description": "Soft shapes in pastel tones: they pop and bounce at the start, turn and swap colors on every tube as the screensaver, and burst at the end",
   "fps": 15,
   "builder": "draw.py",
   "face": {
