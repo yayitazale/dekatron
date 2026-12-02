@@ -2,10 +2,6 @@
 
 You install Dekatron by pasting a prompt into an AI assistant that can use the terminal of your computer, such as Claude Code. The assistant checks your computer, finds the clock, copies its flash, asks you what it needs, writes the firmware and checks that the clock answers. You answer its questions and approve what it asks.
 
-::: warning Needs the first release
-The installer downloads the firmware of the latest release, and v0.1 is not out yet: until then it stops at that step and tells you so. Watch the [repository](https://github.com/yayitazale/dekatron).
-:::
-
 ## The prompt
 
 Copy it with the button in its corner, and paste it into the assistant:

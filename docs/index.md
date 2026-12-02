@@ -41,10 +41,6 @@ features:
     details: One documented file format, a checker that says what is wrong, and tools for a person or an assistant to make themes. GPL code, CC BY-SA themes.
 ---
 
-::: warning Work in progress
-The first public release is not out yet. The firmware, the page of the clock, the file format and the creator are here and work. The installer and the downloads of the firmware arrive with v0.1, so there is nothing to paste yet.
-:::
-
 ## Does it work on my clock?
 
 | Clock | Status |
