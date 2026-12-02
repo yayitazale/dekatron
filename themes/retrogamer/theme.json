@@ -2,7 +2,7 @@
   "name": "Retrogamer",
   "author": "Dekatron",
   "license": "CC-BY-SA-4.0",
-  "description": "A pixel space shooter on a screen that glitches: a ship shoots asteroids, a giant rock blows up, and the screensaver is pure broken signal",
+  "description": "A pixel arcade on a screen that glitches: a ship shoots asteroids at the start, a chest bursts into a rain of coins when a countdown ends, and the screensaver is pure broken signal",
   "fps": 15,
   "lights": true,
   "builder": "draw.py",

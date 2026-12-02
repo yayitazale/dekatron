@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Joseba Egia and Dekatron contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The pictures this file draws are part of the Retrogamer theme, under CC BY-SA 4.0 (themes/LICENSE).
-"""Retrogamer: a pixel space shooter of our own across the six tubes, on a screen that glitches. tools/build_themes.py
+"""Retrogamer: a pixel arcade of our own across the six tubes, on a screen that glitches. tools/build_themes.py
 calls animations() for the theme and face() for its clock face, which uses Pixelify Sans (The Pixelify Sans Project
 Authors, SIL Open Font License, PixelifySans-OFL.txt).
 
@@ -206,34 +206,120 @@ def screensaver():
     return GLITCH_FPS, frames
 
 
+FLOOR = 34  # the row of the art where the floor starts
+BRICK, BRICK_DARK = (46, 30, 70), (28, 18, 46)
+WOOD, WOOD_DARK = (150, 86, 34), (92, 50, 20)
+COIN_LIGHT, COIN_EDGE = (255, 244, 150), (196, 132, 0)
+CHEST_TUBE = 2
+# A pixel font of 3 x 5 for the score: x, 1 and 0.
+GLYPHS = {"x": ["...", "X.X", ".X.", "X.X", "..."], "1": [".X.", "XX.", ".X.", ".X.", "XXX"],
+          "0": ["XXX", "X.X", "X.X", "X.X", "XXX"]}
+
+
+def floor(draw):
+    """A floor of bricks along the bottom of the six tubes."""
+    draw.rectangle((0, FLOOR, SW, SH), fill=BRICK_DARK)
+    for row, y in enumerate(range(FLOOR, SH, 3)):
+        draw.line((0, y, SW, y), fill=BRICK)
+        for x in range(row % 2 * 4, SW, 8):
+            draw.point((x, y + 1), fill=BRICK)
+
+
+def coin(draw, cx, cy, turn):
+    """A coin of 5 x 5 that spins: seen whole, edge on, and between."""
+    width = (5, 3, 1, 3)[turn % 4]
+    x0, y0 = round(cx - width / 2), round(cy - 2.5)
+    if width == 1:
+        draw.line((x0, y0, x0, y0 + 4), fill=COIN_EDGE)
+        return
+    draw.rectangle((x0, y0 + 1, x0 + width - 1, y0 + 3), fill=GOLD)
+    draw.line((x0 + 1, y0, x0 + width - 2, y0), fill=GOLD)
+    draw.line((x0 + 1, y0 + 4, x0 + width - 2, y0 + 4), fill=COIN_EDGE)
+    if width == 5:
+        draw.line((x0 + 1, y0 + 1, x0 + 1, y0 + 2), fill=COIN_LIGHT)
+
+
+def chest(draw, cx, shake, open_):
+    """A wooden chest with bands of gold on the floor, its lid up when open_."""
+    x0 = round(cx - 7 + shake)
+    y0 = FLOOR - 9
+    draw.rectangle((x0, y0, x0 + 14, FLOOR - 1), fill=WOOD)
+    draw.rectangle((x0, y0, x0 + 14, y0), fill=WOOD_DARK)
+    for band in (x0 + 2, x0 + 12):
+        draw.line((band, y0, band, FLOOR - 1), fill=GOLD)
+    if open_:
+        draw.rectangle((x0, y0 - 7, x0 + 14, y0 - 2), fill=WOOD_DARK)  # the lid, thrown back
+        draw.line((x0, y0 - 2, x0 + 14, y0 - 2), fill=GOLD)
+        draw.rectangle((x0 + 1, y0 - 1, x0 + 13, y0), fill=COIN_LIGHT)  # the gold inside
+    else:
+        draw.rectangle((x0, y0 - 4, x0 + 14, y0 - 1), fill=WOOD)  # the lid, shut
+        draw.line((x0, y0 - 1, x0 + 14, y0 - 1), fill=GOLD)
+        draw.rectangle((x0 + 6, y0 - 2, x0 + 8, y0 + 1), fill=GOLD)  # the lock
+
+
+def score(draw, cx, top, text="x100"):
+    """The score in the pixel font, gold with a red shadow like the digits of the face."""
+    width = len(text) * 4 - 1
+    for dx, color in ((1, RED), (0, GOLD)):
+        for k, char in enumerate(text):
+            for row, line in enumerate(GLYPHS[char]):
+                for col, mark in enumerate(line):
+                    if mark == "X":
+                        draw.point((round(cx - width / 2) + k * 4 + col + dx, top + row + dx), fill=color)
+
+
 def countdown_end():
-    """A giant asteroid drifts into the middle, blows up with a ring and a rain of pixels over the six tubes."""
+    """A chest on the floor of the third tube shakes, bursts open with a flash, and coins fly out over the six
+    tubes, spinning; they bounce on the floor and blink out, while the score goes up. Then the screen breaks into
+    the glitch of the theme, and the time comes back."""
     total = 6 * FPS
-    middle = SW / 2
-    rng = random.Random(21)
-    debris = [(rng.uniform(0, 2 * math.pi), rng.uniform(0.7, 1.6), rng.choice(BURST[1:] + [ROCK, ROCK_LIGHT])) for _ in range(70)]
+    opens = 14  # the frame the lid flies up
+    cx = tube_x(CHEST_TUBE)
+    rng = random.Random(11)
+    coins = []
+    for k in range(44):  # each one: when it comes out, how fast across and up, and how it spins
+        # Fast enough across to reach every tube: the third one is 82 pixels of the art from the first and 124 from
+        # the last, and a coin is about 20 frames in the air before it bounces.
+        coins.append({"born": opens + 1 + int(k * 0.9), "vx": rng.uniform(1.0, 6.2) * rng.choice((-1, 1)),
+                      "vy": rng.uniform(-3.4, -2.2), "turn": rng.randrange(4)})
     frames = []
-    boom = 30
     for n in range(total):
-        image = sky()
+        image = Image.new("RGB", (SW, SH), SPACE)
         draw = ImageDraw.Draw(image)
-        if n < boom:
-            shake = (n % 2) if n > boom - 8 else 0
-            asteroid(draw, middle - 30 + n + shake, SH / 2, 13, n / 8)
-        else:
-            age = n - boom
-            ring = age * 3.5
-            if ring < SW:
-                draw.ellipse((middle - ring, SH / 2 - ring * 0.35, middle + ring, SH / 2 + ring * 0.35), outline=BURST[min(3, age // 4)])
-            for a, speed, color in debris:
-                x = middle + math.cos(a) * speed * age * 3.2
-                y = SH / 2 + math.sin(a) * speed * age * 1.2 + 0.04 * age * age
-                if 0 <= x < SW and 0 <= y < SH:
-                    draw.point((round(x), round(y)), fill=color)
-            if age < 5:
-                draw.ellipse((middle - 6 - age, SH / 2 - 6 - age, middle + 6 + age, SH / 2 + 6 + age), fill=BURST[min(3, age)])
+        floor(draw)
+        if opens <= n <= opens + 4:  # rays of light as it opens
+            reach = 4 + (n - opens) * 3
+            for k in range(8):
+                a = math.pi + math.pi * k / 7  # a fan over the chest
+                draw.line((cx + math.cos(a) * 4, FLOOR - 13 + math.sin(a) * 3,
+                           cx + math.cos(a) * reach * 1.6, FLOOR - 13 + math.sin(a) * reach), fill=COIN_LIGHT)
+        shake = ((n % 2) * 2 - 1) if 4 <= n < opens else 0
+        chest(draw, cx, shake, n >= opens)
+        for c in coins:
+            age = n - c["born"]
+            if age < 0:
+                continue
+            # Out of the chest, up and across, down with gravity; one bounce on the floor, then it blinks out.
+            x, y, vy, landed = cx, FLOOR - 12, c["vy"], None
+            for step in range(age):
+                x += c["vx"]
+                y += vy
+                vy += 0.32
+                if y > FLOOR - 3:
+                    y = FLOOR - 3
+                    vy = -vy * 0.42
+                    landed = step if landed is None else landed
+            if landed is not None and age - landed > 10:
+                continue
+            if landed is not None and age - landed > 5 and n % 2:
+                continue  # blinking out
+            if 0 <= x < SW:
+                coin(draw, x, y, c["turn"] + n // 2)
+        if n > opens + 4:  # the score floats up at the top of the tube and blinks before it goes
+            rise = min(1.0, (n - opens - 4) / 16)
+            if n < opens + 50 and not (n > opens + 40 and n % 2):
+                score(draw, cx, round(12 - rise * 9))
         frames.append(image)
-    tear(frames, boom, 5, rising=False, seed=3)  # the blast shakes the signal
     tear(frames, total - 10, 10, rising=True, seed=4)  # and the screen breaks before the time comes back
     return [blow_up(image) for image in frames]
 
