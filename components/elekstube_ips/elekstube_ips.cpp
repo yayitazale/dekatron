@@ -1076,8 +1076,8 @@ bool ElekstubeIps::draw_animation_frame_(uint32_t elapsed_ms) {
     const uint32_t seconds = remaining % 60;
     uint8_t digits[TUBE_COUNT] = {
         static_cast<uint8_t>(seconds % 10), static_cast<uint8_t>(seconds / 10), static_cast<uint8_t>(minutes % 10),
-        static_cast<uint8_t>(minutes / 10), static_cast<uint8_t>(hours % 10),   DIGIT_BLANK,
-    };
+        static_cast<uint8_t>(minutes / 10), static_cast<uint8_t>(hours % 10),   static_cast<uint8_t>(hours / 10),
+    };  // every tube has a digit, the hours too, as the time does with a leading zero
     if (remaining <= COUNTDOWN_FINAL_SECONDS && request.tube_mask == ALL_TUBES) {
       // The last seconds move to the two centre tubes, where the launch will happen.
       memset(digits, DIGIT_BLANK, sizeof(digits));

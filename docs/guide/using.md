@@ -31,7 +31,7 @@ Any short press while the screensaver is on only turns it off.
 | Button | What it does |
 | --- | --- |
 | **Left**, **right** | Lower and raise the brightness, the night one at night |
-| **Mode** | Starts a countdown |
+| **Mode** | Starts a countdown, shown on the six tubes; its last ten seconds move to the two in the middle |
 | **Power** | Turns the screensaver on and off. With the screens off, turns them on |
 | **Power**, held for a second | Turns the screens off and on |
 | **Mode**, held for 10 seconds | Forgets the Wi-Fi |
