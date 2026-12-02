@@ -16,7 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 FPS = 15
-SAVER_FPS = 6  # slow shapes need no more, and the file stays small
+SAVER_FPS = 10  # smooth enough for a slow turn, and the file still fits
 WIDTH, HEIGHT = 135, 240  # one tube
 PITCH = WIDTH + 112
 STRIP = 5 * PITCH + WIDTH  # 1370
@@ -90,10 +90,11 @@ def boot():
 
 
 def screensaver():
-    """A big shape on each tube turns slowly. One tube after another, each becomes the next shape while the color of
+    """A big shape on each tube turns, a turn in 9 seconds. One tube after another, each becomes the next shape while the color of
     the tube beside it spreads from its middle, like a ripple. After six changes the colors are back where they
     started, and the shapes with them."""
     seconds, changes, lag = 18, 6, 0.05  # lag: how much later each tube changes, in changes
+    turns = 2  # whole turns of the shapes in a loop, so that it closes
     move = 0.4  # the part of a change that moves; the rest of it the shape only turns
     total = seconds * SAVER_FPS
     frames = []
@@ -110,7 +111,7 @@ def screensaver():
             depth *= abs(1 - 2 * u)
             old, new = CONTAINERS[(tube + 6 - step) % 6], CONTAINERS[(tube + 5 - step) % 6]
             cx, cy = centre(tube), HEIGHT / 2
-            path = outline(cx, cy, 54, lobes, depth, turn=2 * math.pi * n / total)  # a whole turn per loop
+            path = outline(cx, cy, 54, lobes, depth, turn=2 * math.pi * turns * n / total)
             draw.polygon(path, fill=old)
             if u > 0:
                 # The ripple of the new color, never past the edge of the shape.
