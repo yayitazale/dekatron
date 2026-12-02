@@ -9,7 +9,7 @@ and the project uses [Semantic Versioning](https://semver.org/): the number in
 Generated automatically from commit messages. The 1.0.0 entry is the only
 one written by hand: it summarises everything before the first release.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-02
 
 The first release of Dekatron, an open firmware for the EleksTube IPS Gen2 clock, built on ESPHome.
 
