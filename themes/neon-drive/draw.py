@@ -91,41 +91,47 @@ def road(draw, offset, lit=1.0, color=None):
 
 
 def palm(draw, x, height, sway=0.0):
-    """A leaning trunk and fronds that arch up and droop at their tips."""
-    top = (x + 16 + sway * 5, HORIZON - height)
-    draw.line((x, HORIZON, x + 7, HORIZON - height * 0.5, top[0], top[1]), fill=PALM, width=8, joint="curve")
-    for side, reach, lift in ((-1, 62, 10), (-1, 46, 18), (-1, 30, 22), (1, 30, 22), (1, 46, 18), (1, 62, 10)):
-        points = []
-        for step in range(9):
-            u = step / 8
-            dx = side * reach * u + sway * 4 * u
-            dy = -lift * math.sin(u * math.pi * 0.8) + 34 * u ** 2.2  # up, then down at the tip
-            points.append((top[0] + dx, top[1] + dy))
-        draw.line(points, fill=PALM, width=7 - round(abs(reach) / 25), joint="curve")
-    draw.ellipse((top[0] - 6, top[1] - 4, top[0] + 6, top[1] + 8), fill=PALM)
+    """A palm in silhouette: a trunk that curves and narrows toward its top, and a crown of arching fronds, each a
+    spine with leaflets that droop along it. sway moves the top and bends the fronds with it, like a breeze."""
+    top = (x + 18 + sway * 5, HORIZON - height)
+    middle = (x + 20, HORIZON - height * 0.5)  # the trunk leans one way and comes back, the way palms do
+    left, right = [], []
+    for step in range(13):
+        u = step / 12
+        # A curve through the base, the middle and the top.
+        px = (1 - u) ** 2 * x + 2 * u * (1 - u) * (2 * middle[0] - (x + top[0]) / 2) + u * u * top[0]
+        py = HORIZON - height * u
+        half = 6.5 - 3.0 * u  # wide at the foot, narrow at the crown
+        left.append((px - half, py))
+        right.append((px + half, py))
+    draw.polygon(left + right[::-1], fill=PALM)
+    # The fronds, from the top outward: (angle in degrees from the right, up is negative; length).
+    for angle, length in ((-178, 62), (-150, 84), (-122, 78), (-92, 56), (-66, 62), (-40, 84), (-14, 80), (10, 60)):
+        a = math.radians(angle)
+        spine = []
+        for step in range(15):
+            u = step / 14
+            dx = math.cos(a) * length * u + sway * 4 * u * u
+            dy = math.sin(a) * length * u + 0.62 * length * u * u  # it rises, then the weight bends it down
+            spine.append((top[0] + dx, top[1] + dy))
+        draw.line(spine, fill=PALM, width=3, joint="curve")
+        for k in range(3, 15):  # the leaflets, two to each point of the spine, hanging toward the tip
+            (x0, y0), (x1, y1) = spine[k - 1], spine[k]
+            heading = math.atan2(y1 - y0, x1 - x0)
+            size = 13 * (1 - 0.6 * k / 14) * min(1.0, length / 70)
+            for side in (-1, 1):
+                lean = heading + side * math.radians(58)
+                tip = (x1 + math.cos(lean) * size, y1 + math.sin(lean) * size + size * 0.45)  # and gravity
+                draw.line((x1, y1, tip[0], tip[1]), fill=PALM, width=2)
+    draw.ellipse((top[0] - 7, top[1] - 5, top[0] + 7, top[1] + 8), fill=PALM)  # where the fronds meet
+    for dx in (-6, 6):  # and a pair of coconuts under it
+        draw.ellipse((top[0] + dx - 4, top[1] + 4, top[0] + dx + 4, top[1] + 12), fill=PALM)
 
 
 PALMS = ((40, 128), (285, 100), (560, 70), (1050, 118), (1300, 96))
 
 
-def car(draw, x, y=HORIZON + 69):
-    """An open-top sports car seen from the side, facing right, with a driver in shades: nothing modelled on a real
-    one. y is the line under its body; the wheels sit on it."""
-    draw.polygon([(x, y - 16), (x + 4, y - 32), (x + 150, y - 36), (x + 226, y - 26), (x + 230, y - 14), (x + 226, y - 8),
-                  (x + 4, y - 8)], fill=WHITE)
-    draw.line((x + 150, y - 36, x + 128, y - 56), fill=CYAN, width=5)  # the windscreen
-    draw.ellipse((x + 96, y - 62, x + 116, y - 42), fill=(40, 20, 50))  # the driver
-    draw.line((x + 100, y - 54, x + 118, y - 54), fill=(10, 10, 10), width=4)  # and the shades
-    draw.line((x + 6, y - 20, x + 224, y - 22), fill=PINK, width=3)
-    draw.rectangle((x, y - 30, x + 6, y - 24), fill=(255, 40, 60))  # tail light
-    draw.line((x + 216, y - 27, x + 230, y - 25), fill=(255, 240, 200), width=3)  # headlight
-    for wheel in (x + 46, x + 184):
-        draw.ellipse((wheel - 19, y - 27, wheel + 19, y + 11), fill=GROUND)  # the arch
-        draw.ellipse((wheel - 16, y - 24, wheel + 16, y + 8), fill=(8, 4, 16))
-        draw.ellipse((wheel - 7, y - 15, wheel + 7, y - 1), fill=(150, 150, 170))
-
-
-def scene(rise=60, offset=0.0, palms=True, car_x=None, lit=1.0, brightness=1.0, sway=0.0):
+def scene(rise=60, offset=0.0, palms=True, lit=1.0, brightness=1.0, sway=0.0):
     image = sky(brightness)
     draw = ImageDraw.Draw(image)
     if rise > -92:
@@ -134,8 +140,6 @@ def scene(rise=60, offset=0.0, palms=True, car_x=None, lit=1.0, brightness=1.0, 
     if palms:
         for x, height in PALMS:
             palm(draw, x, height, sway)
-    if car_x is not None:
-        car(draw, car_x)
     return image
 
 
@@ -155,13 +159,15 @@ def boot():
 
 
 def screensaver():
+    """The road in the sunset, without the car: the grid runs toward us and the palms sway in the breeze. The grid
+    goes round in 15 frames and the palms once in 60, so the loop of 4 s closes seamlessly. The palms move every
+    third frame, which a breeze so slow does not show, and which keeps the file small: a frame that changes the
+    fronds costs far more than one that only moves the grid."""
     frames = []
-    total = 6 * FPS
+    total = 4 * FPS
     for n in range(total):
-        t = n / total
-        car_x = -230 + (STRIP + 260) * t  # crosses the six tubes once per loop
-        # The grid goes round in exactly 15 frames, so the same pieces come back and are stored once.
-        frames.append(scene(offset=(n % 15) / 15, car_x=car_x))
+        t = n // 3 * 3 / total
+        frames.append(scene(offset=(n % 15) / 15, sway=1.2 * math.sin(2 * math.pi * t)))
     return frames
 
 
