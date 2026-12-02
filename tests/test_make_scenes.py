@@ -9,6 +9,8 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 
+import check_bin  # noqa: E402
+import extract_theme  # noqa: E402
 import make_clips  # noqa: E402
 import make_scenes  # noqa: E402
 
@@ -114,6 +116,26 @@ class EncodeSceneTest(unittest.TestCase):
         self.assertEqual(library[last[0] : last[0] + last[1]], scene.leds)
         with self.assertRaises(ValueError):
             make_clips.build_library([("scene", 15, make_clips.Scene(scene.palette, scene.records, scene.blobs, b"short"))])
+
+    def test_a_scene_that_loops_comes_back_to_its_first_frame(self):
+        canvases = [canvas_with_box(20), canvas_with_box(50), canvas_with_box(80)]
+        scene = make_scenes.encode_scene(canvases, loop=True)
+        self.assertTrue(scene.loops)
+        self.assertEqual(len(scene.records), 4)
+        self.assertEqual(len(scene.leds), 4 * make_clips.LED_BYTES)
+        library = make_clips.build_library([("screensaver", 15, scene)])
+        flags = make_clips.ENTRY.unpack_from(library, make_clips.HEADER.size)[7]
+        self.assertEqual(flags, 3)
+        # Drawn in order, the last frame leaves the tubes as the first one did.
+        report = check_bin.Report()
+        entry = check_bin.parse_store(library, report)[0]
+        entry["flags"] &= ~2  # every frame, the closing one included
+        drawn = extract_theme.scene_canvases(entry)
+        self.assertEqual(drawn[-1].tobytes(), drawn[0].tobytes())
+        entry["flags"] |= 2
+        self.assertEqual(len(extract_theme.scene_canvases(entry)), 3)
+        with self.assertRaises(ValueError):
+            make_clips.build_library([("screensaver", 15, make_scenes.encode_scene(canvases[:1], loop=True))])
 
     def test_scene_fits_in_a_library(self):
         scene = make_scenes.encode_scene([canvas_with_box(20)])

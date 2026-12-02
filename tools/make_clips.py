@@ -55,6 +55,7 @@ class Scene:
     records: list
     blobs: list
     leds: bytes = b""  # six colors of three bytes for each frame, or nothing for a scene without lights
+    loops: bool = False  # the last frame is the first one again, so the clock loops from frame 1 without black
 
 
 LED_BYTES = 18  # per frame: the six LEDs, one per tube, three bytes each
@@ -194,6 +195,8 @@ def build_library(clips, face=None, theme=None):
                 raise ValueError(f"{name}: invalid scene")
             if frames.leds and len(frames.leds) != len(frames.records) * LED_BYTES:
                 raise ValueError(f"{name}: the lights need {LED_BYTES} bytes for each frame")
+            if frames.loops and len(frames.records) < 3:
+                raise ValueError(f"{name}: a scene that loops needs at least two frames and the first one again")
             tables.append(position)
             position += (1 + len(frames.records) + len(frames.blobs) + bool(frames.leds)) * IMAGE_ENTRY.size
             continue
@@ -222,7 +225,8 @@ def build_library(clips, face=None, theme=None):
         if isinstance(frames, Scene):
             for image in (frames.palette, *frames.records, *frames.blobs, *([frames.leds] if frames.leds else [])):
                 add_image(image)
-            entries.append(ENTRY.pack(encoded_name, table, len(frames.records), fps, 0, kind, len(frames.blobs), 1 if frames.leds else 0))
+            flags = (1 if frames.leds else 0) | (2 if frames.loops else 0)
+            entries.append(ENTRY.pack(encoded_name, table, len(frames.records), fps, 0, kind, len(frames.blobs), flags))
             continue
         for frame in frames:
             for image in frame:

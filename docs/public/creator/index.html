@@ -1256,9 +1256,14 @@ const DekatronCreator = (() => {
         const encoder = S.sceneEncoder(entries);
         const follow = role.lights && !role.leds ? S.ledFollower() : null;
         const lights = [];
+        // The screensaver ends with its first frame again, so that the clock loops it without going through black.
+        const loop = role.name === "screensaver";
+        let first = null;
         for await (const [k, total, strip] of strips(sources[index], role)) {
           if (stop.now) throw new Error("Stopped");
-          encoder.add(quantize(strip));
+          const quantized = quantize(strip);
+          encoder.add(quantized);
+          if (loop && k === 0) first = { quantized, strip };
           if (follow) lights.push(follow(strip));
           if (k % 3 === 0) {
             report(`${role.label}: frame ${k + 1} of ${total}`, 0.25 + 0.75 * ((index + (k + 1) / total) / roles.length));
@@ -1266,15 +1271,26 @@ const DekatronCreator = (() => {
           }
           if (bytes + encoder.size() > capacity) throw new Error(`${role.label} is too big for the clock. Try fewer seconds, fewer frames per second, or something with less moving`);
         }
+        if (loop && first) {
+          encoder.add(first.quantized);
+          if (follow) lights.push(follow(first.strip));
+        }
         let leds = follow ? new Uint8Array(lights.length * 18) : null;
         if (follow) lights.forEach((frame, i) => leds.set(frame, i * 18));
         if (role.leds) {
           if (role.leds.length !== framesOf(sources[index], role) * 18) throw new Error(`The lights of ${role.label} do not fit its frames. Press Preview again`);
           leds = role.leds;
+          if (loop) {
+            leds = new Uint8Array(role.leds.length + 18);
+            leds.set(role.leds);
+            leds.set(role.leds.subarray(0, 18), role.leds.length);
+          }
         }
         const scene = encoder.finish(leds);
         bytes += encoder.size() + (leds ? leds.length : 0);
-        clips.push(S.toClip(role.name, role.fps, scene));
+        const clip = S.toClip(role.name, role.fps, scene);
+        if (loop && first) clip.reserved |= 2;
+        clips.push(clip);
       }
       return { clips, bytes };
     } finally {

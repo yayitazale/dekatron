@@ -195,8 +195,11 @@ def led_track(canvases, background=None, ambient=0.12, smoothing=0.55):
     return bytes(track)
 
 
-def encode_scene(canvases, entries=None, background=None, lights=True):
-    """Encodes canvases of CANVAS_WIDTH x HEIGHT, which start from black tubes."""
+def encode_scene(canvases, entries=None, background=None, lights=True, loop=False):
+    """Encodes canvases of CANVAS_WIDTH x HEIGHT, which start from black tubes. With loop, the first canvas comes
+    again at the end, so that the clock goes on from the second one without drawing black between loops."""
+    if loop:
+        canvases = [*canvases, canvases[0]]
     entries = entries or build_palette([canvases])
     reference = Image.new("P", (1, 1))
     reference.putpalette([channel for entry in entries for channel in entry])
@@ -228,7 +231,7 @@ def encode_scene(canvases, entries=None, background=None, lights=True):
                     count += 1
             shown[image_index] = current
         records.append(struct.pack("<H", count) + bytes(patches))
-    return Scene(palette, records, list(blobs), led_track(canvases, background) if lights else b"")
+    return Scene(palette, records, list(blobs), led_track(canvases, background) if lights else b"", loop)
 
 
 def new_canvas():
@@ -553,7 +556,7 @@ def build_space(face, report=print):
                    "boot": made[0][2][0]}  # the ship and the stars are the first picture, before anything moves
     clips = {}
     for name, fps, canvases in made:
-        scene = encode_scene(canvases, entries, backgrounds.get(name))
+        scene = encode_scene(canvases, entries, backgrounds.get(name), loop=name == "screensaver")
         size = len(scene.palette) + sum(map(len, scene.records)) + sum(map(len, scene.blobs))
         patches = sum(struct.unpack_from("<H", record)[0] for record in scene.records)
         pixels = sum(1 for _ in scene.blobs)

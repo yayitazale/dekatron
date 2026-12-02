@@ -46,7 +46,7 @@ struct __attribute__((packed)) Entry {
   uint8_t images_per_frame;
   uint8_t kind;
   uint16_t scene_blobs;
-  uint16_t flags;  // bit 0: the scene has a track of lights
+  uint16_t flags;  // bit 0: the scene has a track of lights; bit 1: its last frame is the first again
 };
 static_assert(sizeof(Entry) == 32, "the entries of the store are 32 bytes");
 
@@ -240,7 +240,8 @@ bool Store::theme_name(char *buffer) const {
 
 ClipInfo Store::info(uint8_t entry) const {
   const Entry data = read_entry(this->base_, entry);
-  return {data.frames, data.fps, data.images_per_frame, data.scene_blobs, (data.flags & 1) != 0};
+  return {data.frames, data.fps, data.images_per_frame, data.scene_blobs, (data.flags & 1) != 0,
+          (data.flags & 2) != 0 && data.frames > 2};
 }
 
 void Store::image(uint8_t entry, uint32_t frame, uint8_t image, const uint8_t **data, uint32_t *size) const {

@@ -855,15 +855,14 @@ bool ElekstubeIps::draw_scene_frame_(const ClipInfo &info) {
   // More than a loop behind, as after the screens were off for a while under the screensaver, it starts again
   // from the beginning of the loop it should be in, instead of racing through all it missed.
   if (due > this->scene_frames_drawn_ + info.frames) {
-    this->scene_frames_drawn_ = static_cast<uint32_t>(due - due % info.frames);
+    this->scene_frames_drawn_ = static_cast<uint32_t>(due);
+    this->scene_position_ = 0;
   }
   const int64_t started_us = esp_timer_get_time();
-  const uint32_t frame = this->scene_frames_drawn_ % info.frames;
+  // The first frame is drawn from black. A scene that loops comes back to it through its last frame, so later
+  // loops go on from the second one and the tubes never go dark between them.
+  const uint32_t frame = this->scene_position_ < info.frames ? this->scene_position_ : 0;
   if (frame == 0) {
-    if (this->scene_frames_drawn_ > 0) {
-      ESP_LOGD(TAG, "Scene loop: %u frames in %u ms, slowest frame %u us", static_cast<unsigned>(info.frames),
-               static_cast<unsigned>(elapsed_ms), static_cast<unsigned>(this->scene_slowest_us_));
-    }
     this->draw_blank_(request.tube_mask);
   }
 
@@ -920,6 +919,12 @@ bool ElekstubeIps::draw_scene_frame_(const ClipInfo &info) {
     }
   }
   this->scene_frames_drawn_++;
+  this->scene_position_ = frame + 1;
+  if (this->scene_position_ >= info.frames) {
+    ESP_LOGD(TAG, "Scene loop: %u frames, slowest frame %u us", static_cast<unsigned>(info.frames),
+             static_cast<unsigned>(this->scene_slowest_us_));
+    this->scene_position_ = info.loops ? 1 : 0;
+  }
   vTaskDelay(1);
   return true;
 }
@@ -1064,6 +1069,7 @@ void ElekstubeIps::begin_animation_(int64_t now_ms) {
   memset(this->sweep_lines_valid_, 0, sizeof(this->sweep_lines_valid_));
   memset(this->clip_shown_frames_, 0xFF, sizeof(this->clip_shown_frames_));
   this->scene_frames_drawn_ = 0;
+  this->scene_position_ = 0;
   this->scene_slowest_us_ = 0;
   this->led_track_active_.store(false);
   this->led_color_.store((request.color.r << 16) | (request.color.g << 8) | request.color.b);

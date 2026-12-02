@@ -206,6 +206,7 @@ class ElekstubeIps : public Component {
   bool sweep_lines_valid_[6]{};
   uint32_t clip_shown_frames_[6]{};
   uint32_t scene_frames_drawn_{0};
+  uint32_t scene_position_{0};  // the frame of the scene to draw next
   uint32_t scene_slowest_us_{0};
   uint8_t applied_brightness_{100};
   bool panels_powered_{true};
