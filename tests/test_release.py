@@ -23,12 +23,14 @@ class FirstReleaseTest(unittest.TestCase):
             release.first_release_changelog("# Changelog\n", "1.0.0", "2026-12-02")
 
     def test_the_project_changelog_has_its_first_entry(self):
+        # Before the first release the entry is under Unreleased; after it, under the version.
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         import sys
         sys.path.insert(0, str(ROOT / "tools"))
         import build_release
-        out = release.first_release_changelog(text, "1.0.0", "2026-12-02")
-        self.assertIn("The first release of Dekatron", build_release.changelog_section(out, "1.0.0"))
+        if "## [1.0.0]" not in text:
+            text = release.first_release_changelog(text, "1.0.0", "2026-12-02")
+        self.assertIn("The first release of Dekatron", build_release.changelog_section(text, "1.0.0"))
 
 
 if __name__ == "__main__":
