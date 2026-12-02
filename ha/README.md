@@ -1,6 +1,6 @@
 # Home Assistant
 
-A clock with the `full` profile speaks the native API of ESPHome, so Home Assistant finds it by itself. This folder has a package for what the integration does not give: a notice when there is a new release.
+A clock with the `full` profile speaks the native API of ESPHome, so Home Assistant finds it by itself, with its entities and a few actions of its own. This folder has a package for the one thing the integration does not give: a notice when there is a new release. Dekatron talks to Home Assistant only this way; anything else can use the [HTTP API](../docs/api.md).
 
 ## Adding the clock
 
@@ -56,6 +56,36 @@ automation:
 
 Use the entity of your clock in place of `switch.elekstube_ips_screensaver`.
 
+## Actions
+
+The clock gives Home Assistant three actions, named after the clock: with a clock called `elekstube-e05b74` they are `esphome.elekstube_e05b74_start_countdown` and so on (**Developer tools > Actions** lists them).
+
+| Action | Data | What it does |
+|---|---|---|
+| `start_countdown` | `minutes`: 1 to 60 | Starts a countdown, as the Mode button does, and turns the screensaver off |
+| `stop_countdown` | | Stops the countdown, if one is running |
+| `install_theme` | `url`: an `http://` address | Downloads a `.theme.bin` and puts it in place of the theme of the clock |
+
+The clock has no TLS, so `install_theme` takes only plain `http://` addresses that it can reach. The easiest is Home Assistant itself: put the file in `/config/www/` and give `http://homeassistant.local:8123/local/xmas.theme.bin`. For example, a theme for December and the usual one back in January:
+
+```yaml
+automation:
+  - alias: Clock theme for December
+    triggers:
+      - trigger: template
+        value_template: "{{ now().month == 12 }}"
+        id: xmas
+      - trigger: template
+        value_template: "{{ now().month == 1 }}"
+        id: space
+    actions:
+      - action: esphome.elekstube_e05b74_install_theme
+        data:
+          url: "http://homeassistant.local:8123/local/{{ trigger.id }}.theme.bin"
+```
+
+The Store sensor of the clock says how the download goes, and the digits change as soon as it ends.
+
 ## The package
 
 [`dekatron.yaml`](dekatron.yaml) is a [package](https://www.home-assistant.io/docs/configuration/packages/) with:
@@ -67,7 +97,3 @@ Use the entity of your clock in place of `switch.elekstube_ips_screensaver`.
 The steps to install it are at the top of the file: put it in `/config/packages/`, set the entity of the Dekatron Version of your clock, and restart Home Assistant.
 
 The update itself is done from the page of the clock (**Settings > Update**), which downloads the firmware, checks it and sends it to the clock. The clock never goes to the internet: an update entity inside the firmware would need TLS on the ESP32, which does not have the memory to spare.
-
-## MQTT
-
-The `full` profile does not include MQTT. A clock built with `firmware/packages/mqtt.yaml` takes a theme to download on `elekstube/elekstube/store/download`, as `{"url": "http://host/name.theme.bin"}`, and publishes its state on `elekstube/elekstube/text_sensor/animation_state/state`.

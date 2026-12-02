@@ -199,6 +199,11 @@ void ElekstubeIps::loop() {
     this->timezone_applied_ = true;
     this->settings_.apply_timezone();
   }
+  if (this->store_.generation() != this->store_generation_) {
+    // A new theme came in, by upload or by download: its digits replace the ones on the tubes.
+    this->store_generation_ = this->store_.generation();
+    this->refresh();
+  }
   this->wifi_connected_.store(wifi::global_wifi_component->is_connected());
   this->wifi_configured_.store(wifi::global_wifi_component->has_sta());
   this->update_setup_client_();
@@ -280,6 +285,12 @@ bool ElekstubeIps::start_countdown(int duration_s) {
   return true;
 }
 
+void ElekstubeIps::stop_countdown() {
+  if (static_cast<Effect>(this->active_effect_.load()) == Effect::COUNTDOWN) {
+    this->stop_animation();
+  }
+}
+
 bool ElekstubeIps::set_screensaver(bool on) {
   uint8_t entry;
   if (on && !this->store_.find(CLIP_SCREENSAVER, EntryKind::CLIP, &entry)) {
@@ -311,8 +322,8 @@ bool ElekstubeIps::skip_startup() {
 }
 
 bool ElekstubeIps::download_store(const char *url) {
-  if (url[0] == '\0') {
-    ESP_LOGW(TAG, "Store download without a URL");
+  if (strncmp(url, "http://", 7) != 0) {
+    ESP_LOGW(TAG, "A theme downloads only from an http:// address: the clock has no TLS");
     return false;
   }
   return this->store_.start_download(url);

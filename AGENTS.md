@@ -47,7 +47,7 @@ Explain this to the user: the original firmware of the clock is tied to its MAC 
 Ask these, one at a time:
 
 1. **The profile.**
-   - `full` (recommended): the clock with its own web page, updates over the air, MQTT and Home Assistant.
+   - `full` (recommended): the clock with its own web page, updates over the air, and Home Assistant with a screensaver it can turn on.
    - `clock`: just the clock, with Wi-Fi only to get the time. No web page, so its timezone stays Europe/Madrid unless they build their own firmware.
 2. **The theme.** Run `python tools/install.py catalog` and show the themes with their author, description and the link to their preview, which the user can open in a browser. The default one is `space`. A `.theme.bin` of their own also works (`--theme-file`, it needs `pip install pillow` to be checked first).
 3. **The timezone**, as a name such as `Europe/Madrid` or `America/New_York`. Suggest the one of this computer if you can tell it.

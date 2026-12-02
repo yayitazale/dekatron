@@ -3,6 +3,25 @@
 #
 # A clock keeps telling the time when nobody is connected, so it must not reboot for lack of a client
 # (the default reboot_timeout is 15 min, and then the clock restarts again and again).
+#
+# The actions show up in Home Assistant as esphome.<name of the clock>_<action>, for automations and scripts.
 api:
   encryption:
   reboot_timeout: 0s
+  actions:
+    # A countdown of 1 to 60 minutes, as the Mode button starts. It turns the screensaver off.
+    - action: start_countdown
+      variables:
+        minutes: int
+      then:
+        - lambda: id(tubes).start_countdown(minutes * 60);
+    - action: stop_countdown
+      then:
+        - lambda: id(tubes).stop_countdown();
+    # Replaces the theme with a .theme.bin from an http:// address that the clock can reach, such as
+    # http://homeassistant.local:8123/local/xmas.theme.bin for a file in /config/www/ of Home Assistant.
+    - action: install_theme
+      variables:
+        url: string
+      then:
+        - lambda: id(tubes).download_store(url.c_str());

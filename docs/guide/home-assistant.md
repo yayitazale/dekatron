@@ -10,6 +10,10 @@ The ESPHome dashboard (the ESPHome Device Builder app) also finds the clock and 
 
 The **Screensaver** switch plays the screensaver of the theme over the time until it is turned off, a button of the clock is pressed or a countdown starts. Turn it on from an automation, at night or when nobody is home; [ha/README.md](https://github.com/yayitazale/dekatron/blob/main/ha/README.md) has both examples.
 
+## Actions
+
+The clock also gives Home Assistant actions for automations and scripts: **start a countdown**, **stop it**, and **install a theme** from an `http://` address, such as a file in `/config/www/` of Home Assistant, to change the look of the clock for a season or a party. The list and an example are in [ha/README.md](https://github.com/yayitazale/dekatron/blob/main/ha/README.md).
+
 ## Update notices
 
 A [package for Home Assistant](https://github.com/yayitazale/dekatron/blob/main/ha/dekatron.yaml) adds what the integration does not give: a sensor with the latest release of Dekatron, read from this site every two hours, and a notification when it is newer than the firmware of the clock.

@@ -122,6 +122,7 @@ static bool entry_is_valid(const uint8_t *base, uint32_t total, const Entry &ent
 }
 
 void Store::load() {
+  this->generation_.fetch_add(1);
   this->ready_.store(false);
   this->entry_count_.store(0);
   this->size_ = 0;
