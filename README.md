@@ -9,7 +9,7 @@ Open firmware for the **EleksTube IPS Gen2** clock, the one with six small IPS s
 
 Dekatron is compatible with the EleksTube IPS clocks and has no affiliation with EleksTube.
 
-> The project is being prepared for its first public release. Installation, the gallery of themes and the creator live on the website, <https://yayitazale.github.io/dekatron/>, which is built from `docs/`.
+Installation, the guide, the gallery of themes and the creator live on the website, <https://yayitazale.github.io/dekatron/>, which is built from `docs/`.
 
 ## What is here
 
