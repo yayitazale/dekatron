@@ -18,11 +18,11 @@ If you use the **ESPHome dashboard** (the ESPHome Device Builder app), it also f
 | Readings | Animation State, Store, Frames Per Second, buttons on the clock (Left, Mode, Right, Power) |
 | Diagnostics | Dekatron Version, Free RAM, Largest RAM Block, Wi-Fi Signal, Uptime, RTC Time at Boot |
 
-The digits and the animations come with the theme, which is uploaded from the page of the clock.
+The digits and the animations come with the theme, which is uploaded from the page of the clock. The lights under the tubes (the Tube Backlight light) follow the theme: in its **Theme** effect each one takes the main color of the digit on its tube, as bright as the screens. They can be changed by hand (color, brightness, other effects, off), and a new theme or the end of the screensaver brings the Theme effect back. The screensaver plays with them off; the startup and the end of a countdown have lights of their own.
 
 ## The screensaver
 
-The Screensaver switch plays the screensaver of the theme over the time, until it is turned off, a button of the clock is pressed or a countdown starts. Its state follows the clock, so an automation sees when someone turned it off by hand. For example, on at night and when nobody is home:
+The Screensaver switch plays the screensaver of the theme over the time, until it is turned off, a button of the clock is pressed or a countdown starts. The **Power** button turns it on too. Its state follows the clock, so an automation sees when someone turned it off by hand. For example, on at night and when nobody is home:
 
 ```yaml
 automation:

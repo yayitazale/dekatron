@@ -66,7 +66,7 @@ def build_theme_library(name, info, face, paths, fps=15, lights=True, report=pri
     entries = build_palette([canvases for _, _, canvases in made])
     clips = {}
     for role, speed, canvases in made:
-        scene = encode_scene(canvases, entries, lights=lights)
+        scene = encode_scene(canvases, entries, lights=lights, loop=role == "screensaver")
         size = len(scene.palette) + sum(map(len, scene.records)) + sum(map(len, scene.blobs))
         report(f"{role}: {len(canvases)} frames at {speed} fps, {size} bytes" + ("" if role in paths else " (kept)"))
         clips[role] = (speed, scene)

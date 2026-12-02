@@ -51,7 +51,7 @@ elekstube_ips:
   leds_id: leds
 
 # What the physical buttons do. Any press first skips the animations after starting, and while the screensaver
-# is on, a press only turns it off.
+# is on, a press only turns it off. Holding Power is for the screens.
 script:
   # Left and right lower and raise the brightness in use: the night one at night, the usual one otherwise.
   - id: press_left
@@ -95,13 +95,29 @@ script:
             lambda: return !id(tubes).skip_startup() && !id(tubes).dismiss_screensaver();
           then:
             - lambda: id(tubes).toggle_countdown(id(countdown_minutes).state * 60);
+  # Power, pressed shortly, turns the screensaver on and off, or the screens on when they are off.
   - id: press_power
     then:
       - if:
           condition:
-            lambda: return !id(tubes).skip_startup() && !id(tubes).dismiss_screensaver();
+            lambda: return !id(tubes).skip_startup();
           then:
-            - switch.toggle: displays
+            - if:
+                condition:
+                  switch.is_off: displays
+                then:
+                  - switch.turn_on: displays
+                else:
+                  - lambda: |-
+                      if (!id(tubes).dismiss_screensaver()) {
+                        id(tubes).set_screensaver(true);
+                      }
+  # Held for a second, it turns the screens off and on, without touching the screensaver.
+  - id: watch_power_hold
+    mode: restart
+    then:
+      - delay: 1s
+      - switch.toggle: displays
   # Holding Mode for 10 seconds forgets the settings. Releasing it earlier cancels, but once the
   # screens have flashed the settings go either way, so a flash is never followed by nothing.
   - id: watch_mode_hold

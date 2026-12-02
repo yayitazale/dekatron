@@ -34,13 +34,13 @@ All numbers are little endian. The store lives in a 1,152 KB (`0x120000`) region
 | 26 | 1 | Images per frame (`0` for a scene) |
 | 27 | 1 | Kind: `0` clip, `1` face, `2` theme |
 | 28 | 2 | Number of blobs of a scene |
-| 30 | 2 | Flags. Bit 0: a scene has a track of lights |
+| 30 | 2 | Flags. Bit 0: a scene has a track of lights. Bit 1: a scene loops (see below) |
 
 **Tables of images**, 8 bytes each: the offset from the start of the file, and the size. An entry has `frames × images per frame` of them, or for a scene `1 + frames + blobs (+ 1 with lights)`. **The images** follow, and an image that appears twice is stored once and pointed to twice.
 
 ### Faces
 
-The face of the theme: one entry of kind `1` with one frame and **ten JPEG images, one per digit 0 to 9**, of 135 × 240 pixels, **baseline** (not progressive), best at 4:2:0. The tubes show these digits; without a theme, the clock shows the face built into its firmware (Nixie).
+The face of the theme: one entry of kind `1` with one frame and **ten JPEG images, one per digit 0 to 9**, of 135 × 240 pixels, **baseline** (not progressive), best at 4:2:0. The tubes show these digits; without a theme, the clock shows the face built into its firmware (Nixie). The light under each tube takes the main color of its digit, the most common color that is not background, which the clock finds as it draws it.
 
 ### Clips
 
@@ -55,7 +55,7 @@ A scene (`images per frame` = 0, kind `0`) stores only what changes between fram
 3. **The blobs**: the pixels of a patch, as palette indices row by row, compressed with a simple run-length code. A byte below 128 repeats the next byte that many times plus one; a byte of 128 or more is followed by that many minus 127 bytes, copied as they are.
 4. **The lights** (flag bit 0): 18 bytes per frame, six colors of red, green and blue, one for each LED. The LED of a tube has the number of the tube.
 
-Each frame starts from what the tubes showed after the one before; the first one starts from black.
+Each frame starts from what the tubes showed after the one before; the first one starts from black. A scene with flag bit 1 **loops**: its last frame is its first one again, drawn over the frame before it, so the clock goes on from the second frame without drawing black between loops. It needs at least three frames. The tools set it on the `screensaver` of a theme.
 
 ### Themes
 

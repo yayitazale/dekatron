@@ -35,6 +35,7 @@ struct ClipInfo {
   uint8_t images_per_frame;  // SCENE_IMAGES for a scene
   uint16_t scene_blobs;
   bool leds;  // a scene with a track of colors for the six LEDs, one per tube
+  bool loops;  // a scene whose last frame is the first again, which loops from frame 1 without going through black
 };
 
 struct __attribute__((packed)) ScenePatch {

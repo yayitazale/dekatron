@@ -53,7 +53,7 @@ Settings are kept across restarts.
 - `screensaver`: plays the screensaver of the theme over the time until it is turned off, a button is pressed or a countdown starts. It stays `false` on a clock with no theme.
 - `brightness`: 10 to 100. `night.brightness`: 0 to 100. `night.start` and `night.end`: hours, 0 to 23.
 - `transition`: `Off` or `Fade`.
-- `leds.color`: `#rrggbb`. `leds.brightness`: 1 to 100. `leds.effect`: one of `leds.effects`.
+- `leds.color`: `#rrggbb`. `leds.brightness`: 1 to 100. `leds.effect`: one of `leds.effects`. `Theme` gives each light the main color of the digit on its tube, and is what a new theme and the end of the screensaver come back to.
 - Turning the lights off (`"leds": {"on": false}`) does only that, and the rest of the same call is ignored.
 
 ## Firmware

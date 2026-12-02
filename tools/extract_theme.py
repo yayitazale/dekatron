@@ -73,7 +73,8 @@ def scene_canvases(entry):
             tube_image = Image.frombytes("P", (WIDTH, HEIGHT), bytes(shown[index]))
             canvas.paste(tube_image, (index * TUBE_PITCH, 0))
         canvases.append(canvas.convert("RGB"))
-    return canvases
+    # A scene that loops ends with its first frame again, which is not part of the animation.
+    return canvases[:-1] if entry["flags"] & 2 else canvases
 
 
 def jpeg_canvases(entry):

@@ -8,7 +8,7 @@ The ESPHome dashboard (the ESPHome Device Builder app) also finds the clock and 
 
 ## The screensaver
 
-The **Screensaver** switch plays the screensaver of the theme over the time until it is turned off, a button of the clock is pressed or a countdown starts. Turn it on from an automation, at night or when nobody is home; [ha/README.md](https://github.com/yayitazale/dekatron/blob/main/ha/README.md) has both examples.
+The **Screensaver** switch plays the screensaver of the theme over the time until it is turned off, a button of the clock is pressed or a countdown starts. The **Power** button turns it on too. Turn it on from an automation, at night or when nobody is home; [ha/README.md](https://github.com/yayitazale/dekatron/blob/main/ha/README.md) has both examples.
 
 ## Actions
 

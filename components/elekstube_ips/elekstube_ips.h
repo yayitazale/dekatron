@@ -87,6 +87,10 @@ class ElekstubeIps : public Component {
   // Whether the night brightness applies now, so that the buttons change the brightness that is in use.
   bool is_night() const;
 
+  // The color of the light under a tube in the Theme effect: the main color of the digit it shows, as bright as
+  // the screens are. Black for a blank tube or when the screens are off.
+  Color theme_led_color(uint8_t tube) const;
+
   float fps() const { return this->fps_.load(); }
   uint32_t frames_total() const { return this->frames_total_.load(); }
   float free_heap() const;
@@ -112,13 +116,14 @@ class ElekstubeIps : public Component {
   void draw_scene_patch_(const ScenePatch &patch, const uint8_t *data, uint32_t size, const uint16_t *palette);
   void draw_identify_(uint8_t tube);
   void draw_blank_(uint8_t tube_mask);
-  void draw_jpeg_(uint8_t tube_mask, const uint8_t *jpeg, size_t size, uint8_t level_percent = 100);
+  void draw_jpeg_(uint8_t tube_mask, const uint8_t *jpeg, size_t size, uint8_t level_percent = 100,
+                  uint16_t *histogram = nullptr);
   void draw_digit_(uint8_t tube, uint8_t digit, bool fade);
   void draw_effect_(uint8_t tube_mask, uint8_t tube, uint32_t elapsed_ms);
   bool draw_animation_frame_(uint32_t elapsed_ms);  // true when something reached the panels
   void update_animation_(int64_t now_ms);
   void begin_animation_(int64_t now_ms);
-  bool start_clip_(const char *name, uint32_t duration_ms, int64_t now_ms);
+  bool start_clip_(const char *name, uint32_t duration_ms, int64_t now_ms, bool screensaver = false);
   void update_screensaver_(int64_t now_ms);
   void enter_startup_stage_(StartupStage stage, int64_t now_ms);
   void update_startup_(int64_t now_ms, bool time_valid);
@@ -140,6 +145,9 @@ class ElekstubeIps : public Component {
   void apply_brightness_(uint8_t brightness);
   void draw_clock_(const ESPTime &now, uint8_t skip_mask);
   FaceImage face_image_(uint8_t digit) const;
+  uint32_t digit_color_(uint8_t digit);
+  void measure_digit_(uint8_t digit, const FaceImage &image);
+  void apply_theme_leds_();
 
   time::RealTimeClock *clock_{nullptr};
   spi_device_handle_t device_{nullptr};
@@ -169,6 +177,7 @@ class ElekstubeIps : public Component {
   std::atomic<bool> screensaver_on_{false};
   bool timezone_applied_{false};
   uint32_t store_generation_{0};  // the load of the store that the clock last drew
+  bool leds_first_run_checked_{false};
   std::atomic<bool> wifi_connected_{false};
   std::atomic<bool> wifi_configured_{false};
   std::atomic<bool> setup_client_joined_{false};
@@ -206,8 +215,15 @@ class ElekstubeIps : public Component {
   bool sweep_lines_valid_[6]{};
   uint32_t clip_shown_frames_[6]{};
   uint32_t scene_frames_drawn_{0};
+  uint32_t scene_position_{0};  // the frame of the scene to draw next
   uint32_t scene_slowest_us_{0};
   uint8_t applied_brightness_{100};
+  std::atomic<uint8_t> shown_brightness_{100};  // applied_brightness_, for the main loop
+  std::atomic<uint32_t> tube_colors_[6]{};  // the main color of the digit on each tube, for the Theme effect
+  uint32_t digit_colors_[10]{};
+  uint16_t digit_colors_known_{0};  // a bit for each digit whose color is in digit_colors_
+  uint32_t digit_colors_generation_{0};  // the load of the store they were measured in
+  uint16_t *histogram_{nullptr};  // the colors of the digit being measured, 3 bits a channel
   bool panels_powered_{true};
 
   // Owned by the main loop.

@@ -48,7 +48,14 @@ binary_sensor:
     pin: {number: GPIO34, mode: INPUT, inverted: true}
     filters: [delayed_on_off: 30ms]
     on_press:
-      - script.execute: press_power
+      - script.execute: watch_power_hold
+    on_release:
+      - script.stop: watch_power_hold
+    on_click:
+      - min_length: 30ms
+        max_length: 990ms
+        then:
+          - script.execute: press_power
 
 light:
   - platform: esp32_rmt_led_strip
@@ -58,8 +65,17 @@ light:
     pin: GPIO12
     num_leds: 6
     channel_colors: GRB
-    restore_mode: RESTORE_DEFAULT_OFF
+    restore_mode: RESTORE_DEFAULT_ON
     resume_effect: true
     effects:
+      # The lights of the theme: each tube's light in the main color of the digit it shows, as bright as the screens.
+      # A new theme and the end of the screensaver come back to it.
+      - addressable_lambda:
+          name: Theme
+          update_interval: 50ms
+          lambda: |-
+            for (int tube = 0; tube < it.size(); tube++) {
+              it[tube] = id(tubes).theme_led_color(tube);
+            }
       - pulse:
       - addressable_rainbow:
