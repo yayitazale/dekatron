@@ -30,6 +30,10 @@ TYRE = (20, 18, 16)
 DUST = (80, 66, 52)
 CONTOUR = (60, 54, 46)
 LOOP = 1440  # the ground repeats every this many pixels
+TRUCK = 0.7  # the size of the 4x4: 100 pixels long, so it always fits in one tube of 135
+# From its wheels' x to the middle of the 4x4, spare wheel included, and 4 pixels more because it reaches further
+# forward than back when it tilts on a bump.
+TRUCK_MIDDLE = -5.5 * TRUCK + 4
 
 
 def centre(tube):
@@ -52,7 +56,7 @@ def land(draw, shift=0.0):
     draw.line(points, fill=SAND, width=2)
 
 
-def truck(draw, x, base, tilt=0.0, scale=1.0):
+def truck(draw, x, base, tilt=0.0, scale=TRUCK):
     """The 4x4 facing right, its wheels on base at x, turned by tilt."""
     s = scale
 
@@ -87,7 +91,7 @@ def boot():
         land(draw)
         if t > 0.35:
             u = min(1.0, (t - 0.35) / 0.5)
-            x = -80 + (centre(1) + 80) * (1 - (1 - u) ** 2)
+            x = -80 + (centre(1) - TRUCK_MIDDLE + 80) * (1 - (1 - u) ** 2)
             truck(draw, x, ground(x) + 2, slope(x))
         frames.append(image)
     return frames
@@ -102,13 +106,13 @@ def screensaver():
         image = Image.new("RGB", (STRIP, HEIGHT), DUSK)
         draw = ImageDraw.Draw(image)
         land(draw, shift)
-        x = centre(2) + 6
+        x = centre(2) - TRUCK_MIDDLE
         bounce = abs(math.sin(n * 0.9)) * 4
         for k in range(5):  # the dust, puffs that drift back and fade into the dusk
             age = (n + k * 3) % 15
-            px = x - 70 - age * 6
-            py = ground(px, shift) - 12 - age * 1.5
-            r = 5 + age * 0.8
+            px = x - 52 - age * 6
+            py = ground(px, shift) - 9 - age * 1.5
+            r = 4 + age * 0.6
             color = tuple(round(d + (c - d) * (1 - age / 15)) for c, d in zip(DUST, DUSK))
             draw.ellipse((px - r, py - r, px + r, py + r), fill=color)
         truck(draw, x, ground(x, shift) - bounce, slope(x, shift))
