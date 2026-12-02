@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/): the number in
 `VERSION` is also the one the firmware reports.
 
-Generated automatically from commit messages. The 0.1.0 entry is the only
+Generated automatically from commit messages. The 1.0.0 entry is the only
 one written by hand: it summarises everything before the first release.
 """
 # Each new release is prepended to what is already there (--prepend in
@@ -26,11 +26,11 @@ trim = false
 footer = ""
 
 [bump]
-# While the project is 0.x a new feature bumps the minor number and a breaking
-# change does too, never the major one: the jump to 1.0.0 is made by hand.
+# After 1.0.0, Semantic Versioning: a fix bumps the patch number, a new
+# feature the minor one, and a breaking change the major one.
 features_always_bump_minor = true
-breaking_always_bump_major = false
-initial_tag = "v0.1.0"
+breaking_always_bump_major = true
+initial_tag = "v1.0.0"
 
 [git]
 conventional_commits = true

@@ -5,6 +5,9 @@
     python scripts/release.py            # the version comes from the commits
     python scripts/release.py 1.0.0      # a version forced by hand
 
+The first release has no changelog made from the commits: its entry is written by hand under ## [Unreleased]
+in CHANGELOG.md, and the script only puts the version and the date on it.
+
 It does not push, on purpose: the tag is what builds and publishes the release, so publishing must be a
 deliberate act. See CONTRIBUTING.md.
 """
@@ -12,6 +15,7 @@ deliberate act. See CONTRIBUTING.md.
 import re
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,6 +65,14 @@ def write_versions(version):
     CORE.write_text(updated, encoding="utf-8")
 
 
+def first_release_changelog(text, version, day):
+    """The changelog with the hand-written entry under ## [Unreleased] turned into the entry of the first release."""
+    match = re.search(r"^## \[Unreleased\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.S | re.M)
+    if not match or not match.group(1).strip():
+        sys.exit("The first release needs its entry written by hand under ## [Unreleased] in CHANGELOG.md.")
+    return text[:match.start()] + f"## [{version}] - {day}\n" + text[match.start(1):]
+
+
 def main():
     forced = sys.argv[1] if len(sys.argv) > 1 else None
     check_repository()
@@ -71,7 +83,12 @@ def main():
     print(f"{current} -> {version}")
 
     write_versions(version)
-    run(*GIT_CLIFF, "--unreleased", "--tag", f"v{version}", "--prepend", "CHANGELOG.md")
+    if git("tag", "--list", "v*"):
+        run(*GIT_CLIFF, "--unreleased", "--tag", f"v{version}", "--prepend", "CHANGELOG.md")
+    else:
+        changelog = ROOT / "CHANGELOG.md"
+        changelog.write_text(first_release_changelog(changelog.read_text(encoding="utf-8"), version,
+                                                     date.today().isoformat()), encoding="utf-8")
     print(git("diff"))
     if input(f"Commit and tag v{version}? [y/N] ").strip().lower() != "y":
         git("checkout", "--", ".")

@@ -28,13 +28,13 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-## Aileron
-
-The built-in clock faces and text are drawn with Aileron Regular by Sora Sagano, through the default font of Pillow. It is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-
 ## esptool-js
 
 The installer in the browser of the website (`docs/guide/browser.md`) bundles version 0.7.1 of [esptool-js](https://github.com/espressif/esptool-js), by Espressif Systems, which is under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and compatible with the GPL v3. It is not modified, and its license travels with it in the built site.
+
+## VitePress and Inter
+
+The website is built with [VitePress](https://vitepress.dev) by Evan You and contributors, under the MIT License, which it bundles into the built site. Its default theme carries the Inter font by Rasmus Andersson, under the SIL Open Font License 1.1, whose text travels with it.
 
 ## esptool
 
@@ -66,4 +66,4 @@ The installer in the browser of the website (`docs/guide/browser.md`) bundles ve
 
 ## Exo 2
 
-`themes/nixie/Exo2-ExtraLight.woff` is Exo 2 ExtraLight by The Exo 2 Project Authors, from [Fontsource](https://fontsource.org/fonts/exo-2), under the SIL Open Font License 1.1, whose text is in `themes/nixie/Exo2-OFL.txt`. It is not modified; the digits of the Nixie Tube clock face are drawn with it.
+`themes/nixie/Exo2-ExtraLight.woff` is Exo 2 ExtraLight by The Exo 2 Project Authors, from [Fontsource](https://fontsource.org/fonts/exo-2), under the SIL Open Font License 1.1, whose text is in `themes/nixie/Exo2-OFL.txt`. It is not modified; the digits built into the firmware, which the clock shows without a theme, are drawn with it by `tools/make_faces.py` from `themes/nixie/face.py`.
