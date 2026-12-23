@@ -59,6 +59,8 @@ jobs:
         run: |
           test -s docs/.vitepress/dist/themes/index.json
           test -s docs/.vitepress/dist/creator/index.html
+          # Every link inside the site has to start with its base, /dekatron/.
+          ! grep -rnoE 'href="/[^"/][^"]*"' docs/.vitepress/dist --include='*.html' | grep -v 'href="/dekatron/'
 
   # Blocking too: the firmware has to build, and the app has to leave room in
   # its partition (1,441,792 bytes) for what comes next.

@@ -14,6 +14,18 @@ export default defineConfig({
   lastUpdated: true,
   // Some pages of the reference point to files of the repository that are not part of the site.
   ignoreDeadLinks: [/^\.\.\//, /^\.\/\.\.\//],
+  markdown: {
+    // VitePress adds the base only to the links without a target, and those to the creator need target="_self".
+    config: (md) => {
+      const linkOpen = md.renderer.rules.link_open!;
+      md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+        const token = tokens[idx];
+        const href = token.attrGet('href');
+        if (token.attrGet('target') && href && /^\/(?!\/)/.test(href)) token.attrSet('href', base + href.slice(1));
+        return linkOpen(tokens, idx, options, env, self);
+      };
+    },
+  },
   vite: {
     define: { __DOCS_BASE__: JSON.stringify(base) },
   },
