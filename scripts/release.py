@@ -96,7 +96,8 @@ def main():
 
     git("add", "VERSION", "CHANGELOG.md", "firmware/packages/core.yaml")
     git("commit", "-m", f"chore(release): v{version}")
-    git("tag", f"v{version}")
+    # Annotated: `git push --follow-tags` leaves the other tags out, and the tag is what publishes.
+    git("tag", "-a", f"v{version}", "-m", f"Dekatron {version}")
     print(f"Done. To publish: git push origin main --follow-tags\n"
           f"To back out: git tag -d v{version} && git reset --hard HEAD~1")
 
