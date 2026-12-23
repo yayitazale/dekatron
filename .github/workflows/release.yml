@@ -157,6 +157,8 @@ jobs:
           test -s docs/.vitepress/dist/versions.json
           test -s docs/.vitepress/dist/themes/index.json
           test -s docs/.vitepress/dist/creator/index.html
+          # Every link inside the site has to start with its base, /dekatron/.
+          ! grep -rnoE 'href="/[^"/][^"]*"' docs/.vitepress/dist --include='*.html' | grep -v 'href="/dekatron/'
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
